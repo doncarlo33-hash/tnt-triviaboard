@@ -1,0 +1,219 @@
+﻿:root {
+  --bg: #05070b;
+  --panel: rgba(8, 12, 18, 0.9);
+  --ink: #fff4dc;
+  --ink-soft: rgba(255, 244, 220, 0.68);
+  --accent: #c6532b;
+  --accent-strong: #ffbe56;
+  --line: rgba(255, 190, 86, 0.18);
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.46);
+  --radius: 22px;
+  --display: 'Outfit', 'Trebuchet MS', sans-serif;
+  --body: 'Inter', 'Segoe UI', sans-serif;
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(255, 86, 52, 0.14), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(255, 190, 86, 0.08), transparent 28%),
+    linear-gradient(160deg, #05070b 0%, #0b1018 48%, #030407 100%);
+  --theme-cat-bg: linear-gradient(135deg, color-mix(in srgb, var(--accent), black 30%) 0%, color-mix(in srgb, var(--accent), black 75%) 100%);
+  --theme-point-bg: linear-gradient(180deg, color-mix(in srgb, var(--accent-strong), white 10%) 0%, var(--accent) 100%);
+  --theme-team-bg: rgba(255, 244, 220, 0.04);
+  --theme-banner-bg: color-mix(in srgb, var(--ink), transparent 4%);
+}
+
+/* --- Theme: Jeopardy Blue --- */
+.theme-blue {
+  --bg: #040a1a;
+  --panel: rgba(6, 18, 48, 0.92);
+  --ink: #e8eaf6;
+  --ink-soft: rgba(232, 234, 246, 0.65);
+  --accent: #1565c0;
+  --accent-strong: #42a5f5;
+  --line: rgba(66, 165, 245, 0.2);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(21, 101, 192, 0.15), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(66, 165, 245, 0.08), transparent 28%),
+    linear-gradient(160deg, #040a1a 0%, #0a1428 48%, #020610 100%);
+  --theme-cat-bg: linear-gradient(135deg, #1565c0 0%, #0d47a1 100%);
+  --theme-point-bg: linear-gradient(180deg, #42a5f5 0%, #1976d2 100%);
+  --theme-team-bg: rgba(21, 101, 192, 0.2);
+  --theme-banner-bg: rgba(13, 71, 161, 0.4);
+}
+
+/* --- Theme: Cyberpunk Neon --- */
+.theme-cyberpunk {
+  --bg: #0a0012;
+  --panel: rgba(16, 2, 28, 0.92);
+  --ink: #f0e6ff;
+  --ink-soft: rgba(240, 230, 255, 0.65);
+  --accent: #e040fb;
+  --accent-strong: #00e5ff;
+  --line: rgba(224, 64, 251, 0.22);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(224, 64, 251, 0.18), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(0, 229, 255, 0.1), transparent 28%),
+    linear-gradient(160deg, #0a0012 0%, #120024 48%, #06000a 100%);
+  --theme-cat-bg: linear-gradient(135deg, rgba(224, 64, 251, 0.3) 0%, rgba(0, 229, 255, 0.1) 100%);
+  --theme-point-bg: linear-gradient(180deg, #00e5ff 0%, #e040fb 100%);
+  --theme-team-bg: rgba(0, 229, 255, 0.15);
+  --theme-banner-bg: rgba(224, 64, 251, 0.2);
+}
+
+/* --- Theme: Matrix --- */
+.theme-matrix {
+  --bg: #010201;
+  --panel: rgba(0, 15, 0, 0.93);
+  --ink: #00ff41;
+  --ink-soft: rgba(0, 255, 65, 0.68);
+  --accent: #008f11;
+  --accent-strong: #00ff41;
+  --line: rgba(0, 143, 17, 0.28);
+  --bg-gradient:
+    radial-gradient(circle at top right, rgba(0, 143, 17, 0.22), transparent 35%),
+    linear-gradient(160deg, #010201 0%, #001200 48%, #000400 100%);
+  --theme-cat-bg: linear-gradient(135deg, #008f11 0%, #003b00 100%);
+  --theme-point-bg: linear-gradient(180deg, #00ff41 0%, #008f11 100%);
+  --theme-team-bg: rgba(0, 143, 17, 0.15);
+  --theme-banner-bg: rgba(0, 255, 65, 0.1);
+}
+
+/* --- Theme: Midnight Dark --- */
+.theme-dark {
+  --bg: #0c0c0c;
+  --panel: rgba(18, 18, 18, 0.95);
+  --ink: #e0e0e0;
+  --ink-soft: rgba(224, 224, 224, 0.6);
+  --accent: #78909c;
+  --accent-strong: #b0bec5;
+  --line: rgba(176, 190, 197, 0.15);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(120, 144, 156, 0.1), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(176, 190, 197, 0.06), transparent 28%),
+    linear-gradient(160deg, #0c0c0c 0%, #141414 48%, #080808 100%);
+  --theme-cat-bg: linear-gradient(135deg, #37474f 0%, #263238 100%);
+  --theme-point-bg: linear-gradient(180deg, #b0bec5 0%, #78909c 100%);
+  --theme-team-bg: rgba(120, 144, 156, 0.15);
+  --theme-banner-bg: rgba(38, 50, 56, 0.6);
+}
+
+/* --- Theme: Christmas --- */
+.theme-christmas {
+  --bg: #0a1a0f;
+  --panel: rgba(8, 30, 16, 0.93);
+  --ink: #fff5f5;
+  --ink-soft: rgba(255, 245, 245, 0.68);
+  --accent: #c0392b;
+  --accent-strong: #f1c40f;
+  --line: rgba(192, 57, 43, 0.28);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(192, 57, 43, 0.22), transparent 35%),
+    radial-gradient(circle at bottom right, rgba(39, 174, 96, 0.18), transparent 30%),
+    radial-gradient(circle at top right, rgba(241, 196, 15, 0.08), transparent 25%),
+    linear-gradient(160deg, #0a1a0f 0%, #0f2318 48%, #06100a 100%);
+  --theme-cat-bg: linear-gradient(135deg, #c0392b 0%, #8e44ad 100%);
+  --theme-point-bg: linear-gradient(180deg, #f1c40f 0%, #27ae60 100%);
+  --theme-team-bg: rgba(192, 57, 43, 0.25);
+  --theme-banner-bg: linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88)), url('/christmas-trees-bg-white.png');
+}
+
+/* --- Theme: Halloween --- */
+.theme-halloween {
+  --bg: #0d0608;
+  --panel: rgba(20, 8, 14, 0.93);
+  --ink: #fce8d0;
+  --ink-soft: rgba(252, 232, 208, 0.65);
+  --accent: #e65c00;
+  --accent-strong: #b026ff;
+  --line: rgba(230, 92, 0, 0.28);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(230, 92, 0, 0.22), transparent 35%),
+    radial-gradient(circle at bottom right, rgba(176, 38, 255, 0.18), transparent 30%),
+    radial-gradient(circle at center, rgba(50, 0, 60, 0.4), transparent 60%),
+    linear-gradient(160deg, #0d0608 0%, #1a0b10 48%, #080306 100%);
+  --theme-cat-bg: linear-gradient(135deg, #e65c00 0%, #b026ff 100%);
+  --theme-point-bg: linear-gradient(180deg, #ff8c00 0%, #e65c00 100%);
+  --theme-team-bg: rgba(176, 38, 255, 0.2);
+  --theme-banner-bg: linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88)), url('/halloween-banner-bg.png');
+}
+
+/* --- Theme: St. Patrick's Day --- */
+.theme-stpatricks {
+  --bg: #041508;
+  --panel: rgba(6, 26, 12, 0.93);
+  --ink: #e8f5e9;
+  --ink-soft: rgba(232, 245, 233, 0.68);
+  --accent: #2e7d32;
+  --accent-strong: #ffd600;
+  --line: rgba(46, 125, 50, 0.28);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(46, 125, 50, 0.25), transparent 35%),
+    radial-gradient(circle at bottom right, rgba(255, 214, 0, 0.1), transparent 30%),
+    radial-gradient(circle at bottom left, rgba(27, 94, 32, 0.3), transparent 40%),
+    linear-gradient(160deg, #041508 0%, #071e0c 48%, #020c05 100%);
+  --theme-cat-bg: linear-gradient(135deg, #2e7d32 0%, #1b5e20 100%);
+  --theme-point-bg: linear-gradient(180deg, #ffd600 0%, #2e7d32 100%);
+  --theme-team-bg: rgba(46, 125, 50, 0.25);
+  --theme-banner-bg: linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88)), url('/stpatricks-banner-bg.png');
+}
+
+/* --- Theme: July 4th --- */
+.theme-july4th {
+  --bg: #07060f;
+  --panel: rgba(10, 8, 22, 0.93);
+  --ink: #f5f5ff;
+  --ink-soft: rgba(245, 245, 255, 0.68);
+  --accent: #c62828;
+  --accent-strong: #e3f2fd;
+  --line: rgba(198, 40, 40, 0.28);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(198, 40, 40, 0.22), transparent 35%),
+    radial-gradient(circle at top right, rgba(25, 118, 210, 0.22), transparent 35%),
+    radial-gradient(circle at bottom center, rgba(255, 255, 255, 0.06), transparent 40%),
+    linear-gradient(160deg, #07060f 0%, #0c0b1e 48%, #050410 100%);
+  --theme-cat-bg: linear-gradient(135deg, #0A3161 0%, #051830 100%);
+  --theme-point-bg: linear-gradient(180deg, #e3f2fd 0%, #c62828 100%);
+  --theme-team-bg: rgba(21, 101, 192, 0.25); /* Default fallback */
+  --theme-banner-bg: linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88)), url('/july4th-banner-bg.png');
+}
+
+.theme-july4th .leaderboard-row:nth-child(odd) {
+  background: #B31942;
+  color: #FFFFFF;
+}
+
+.theme-july4th .leaderboard-row:nth-child(odd) .leaderboard-rank,
+.theme-july4th .leaderboard-row:nth-child(odd) .leaderboard-name,
+.theme-july4th .leaderboard-row:nth-child(odd) .leaderboard-score {
+  color: #FFFFFF;
+}
+
+.theme-july4th .leaderboard-row:nth-child(even) {
+  background: #FFFFFF;
+  color: #0A3161;
+}
+
+.theme-july4th .leaderboard-row:nth-child(even) .leaderboard-rank,
+.theme-july4th .leaderboard-row:nth-child(even) .leaderboard-name,
+.theme-july4th .leaderboard-row:nth-child(even) .leaderboard-score {
+  color: #0A3161;
+}
+
+/* --- Theme: Thanksgiving --- */
+.theme-thanksgiving {
+  --bg: #120b04;
+  --panel: rgba(24, 14, 6, 0.93);
+  --ink: #fdf0e0;
+  --ink-soft: rgba(253, 240, 224, 0.68);
+  --accent: #bf5700;
+  --accent-strong: #f0a500;
+  --line: rgba(191, 87, 0, 0.28);
+  --bg-gradient:
+    radial-gradient(circle at top left, rgba(191, 87, 0, 0.22), transparent 35%),
+    radial-gradient(circle at bottom right, rgba(240, 165, 0, 0.14), transparent 30%),
+    radial-gradient(circle at bottom left, rgba(90, 40, 10, 0.3), transparent 40%),
+    linear-gradient(160deg, #120b04 0%, #1c1108 48%, #0c0702 100%);
+  --theme-cat-bg: linear-gradient(135deg, #bf5700 0%, #703300 100%);
+  --theme-point-bg: linear-gradient(180deg, #f0a500 0%, #bf5700 100%);
+  --theme-team-bg: rgba(191, 87, 0, 0.25);
+  --theme-banner-bg: linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88)), url('/thanksgiving-banner-bg.png');
+}
+

@@ -78,6 +78,10 @@ export default function BackgroundEffects() {
     }
 
     const render = () => {
+      if (document.hidden) {
+        animationFrameId = requestAnimationFrame(render);
+        return;
+      }
       time += 0.01;
       ctx.clearRect(0, 0, width, height);
 

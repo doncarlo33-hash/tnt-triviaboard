@@ -342,6 +342,15 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   const showQuestionTimer = activeQuestion && !activeQuestion.revealAnswer;
   const showQuestionMeta = activeQuestion && !activeQuestion.showTeams;
   const showQuestionTopbar = showQuestionTimer || showQuestionMeta;
+  const submittedCount = Object.keys(state.submittedAnswers || {}).filter((k) => Boolean(state.submittedAnswers[k])).length;
+  const activeBoardCategories = state.displayCategoryIndex !== null ? [displayCategory] : state.categories;
+  const totalBoardQuestions = activeBoardCategories.reduce((acc, cat) => acc + (cat?.questions?.length || 0), 0);
+  const answeredBoardQuestions = activeBoardCategories.reduce(
+    (acc, cat) => acc + (cat?.questions?.filter((q) => q.answered).length || 0),
+    0
+  );
+  const remainingBoardQuestions = Math.max(0, totalBoardQuestions - answeredBoardQuestions);
+  const boardProgressPct = totalBoardQuestions > 0 ? Math.round((answeredBoardQuestions / totalBoardQuestions) * 100) : 0;
 
   return (
     <div className={`display-shell${!state.hasStartedGame ? " intro-display-shell" : ""}`} onClick={() => setHasInteracted(true)}>
@@ -429,6 +438,12 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                         <p className="muted">{activeQuestion.subtitle}</p>
                       </div>
                     )}
+                    {submittedCount > 0 && (
+                      <div className="display-submitted-counter">
+                        <span>📱 Locked In</span>
+                        <strong>{submittedCount} / {state.teams.length}</strong>
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="jeopardy-board-frame question-zoom-frame">
@@ -444,7 +459,7 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                 transition={{ duration: 0.4 }}
                 className="display-leaderboard-only"
               >
-                                  <LeaderboardCard teams={rankedTeams} categories={state.categories} />
+                <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} />
               </motion.main>
             ) : state.displayView === "halftime" ? (
               <motion.main 
@@ -457,7 +472,7 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                 style={{ display: 'flex', gap: '32px', alignItems: 'center', justifyContent: 'center', width: '100%', padding: '0 40px' }}
               >
                 <div style={{ flex: '1 1 auto', maxWidth: '1400px', width: '100%' }}>
-                                    <LeaderboardCard teams={rankedTeams} categories={state.categories} />
+                  <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} />
                 </div>
                 <div style={{ flex: '0 0 340px' }}>
                   <HostTipCard text="Enjoying the trivia? Feel free to tip your host!" />
@@ -559,26 +574,45 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                 className="display-layout"
               >
                 <section className="display-board">
+                  <div className="display-board-stage-header">
+                    <div className="display-round-pill">
+                      {state.displayCategoryIndex !== null ? `ROUND ${displayCategoryIndex + 1} OF 6` : "ALL 6 CATEGORIES"}
+                    </div>
+                    <div className="display-round-progress-meta">
+                      <span>{remainingBoardQuestions} {remainingBoardQuestions === 1 ? "Clue" : "Clues"} Left</span>
+                      <div className="display-round-progress-track">
+                        <div className="display-round-progress-fill" style={{ width: `${boardProgressPct}%` }} />
+                      </div>
+                    </div>
+                  </div>
                   <div className={`display-board-grid${state.displayCategoryIndex !== null ? " single-category-board" : ""}`}>
-                    {(state.displayCategoryIndex !== null ? [displayCategory] : state.categories).map((category) => (
+                    {activeBoardCategories.map((category) => (
                       <div className="display-board-column" key={category.id}>
                         <div className={`display-column-title display-column-title-button${category.titleRevealed ? " revealed" : " concealed"}`}>
-                          {category.titleRevealed ? category.title : "?"}
+                          {category.titleRevealed ? category.title : "MYSTERY CATEGORY"}
                         </div>
-                        {category.questions.map((question) => (
-                          <div
-                            key={question.id}
-                            className={`display-question-cell${question.answered ? " answered" : ""}${question.kind === "booster" ? " booster-cell" : ""}`}
-                          >
-                            {question.answered ? "" : getQuestionLabel(question)}
-                          </div>
-                        ))}
+                        {category.questions.map((question) => {
+                          const hasMedia = Boolean(question.imageUrl || question.audioUrl || question.videoUrl);
+                          return (
+                            <div
+                              key={question.id}
+                              className={`display-question-cell${question.answered ? " answered" : ""}${question.kind === "booster" ? " booster-cell" : ""}`}
+                            >
+                              {question.answered ? "" : (
+                                <>
+                                  <span>{question.kind === "booster" ? "⚡ BOOST" : getQuestionLabel(question)}</span>
+                                  {hasMedia && <span className="display-cell-media-icon" aria-hidden="true">🎬</span>}
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     ))}
                   </div>
                 </section>
                 <aside className="display-sidebar">
-                                    <LeaderboardCard teams={rankedTeams} categories={state.categories} />
+                  <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} />
                 </aside>
               </motion.main>
             )}

@@ -1,30 +1,27 @@
 import { numberOrZero } from './helpers.js';
 
-export function updateTeamValue(setState, teamId, key, value) {
-  setState((current) => {
-    const draft = structuredClone(current);
+export function updateTeamValue(updateState, teamId, key, value) {
+  updateState((draft) => {
     const team = draft.teams.find((entry) => entry.id === teamId);
     if (team) {
       team[key] = key === "name" ? value : numberOrZero(value);
     }
     return draft;
-  });
+  }, { coalesceKey: `team-${teamId}-${key}` });
 }
 
-export function updateTeamRound(setState, teamId, roundIndex, value) {
-  setState((current) => {
-    const draft = structuredClone(current);
+export function updateTeamRound(updateState, teamId, roundIndex, value) {
+  updateState((draft) => {
     const team = draft.teams.find((entry) => entry.id === teamId);
     if (team) {
       team.rounds[roundIndex] = numberOrZero(value);
     }
     return draft;
-  });
+  }, { coalesceKey: `team-${teamId}-round-${roundIndex}` });
 }
 
-export function updateTeamDoubleTap(setState, teamId, currentCategoryIndex) {
-  setState((current) => {
-    const draft = structuredClone(current);
+export function updateTeamDoubleTap(updateState, teamId, currentCategoryIndex) {
+  updateState((draft) => {
     const team = draft.teams.find((entry) => entry.id === teamId);
     if (!team || team.doubleTapStatus === "used" || currentCategoryIndex === null) {
       return draft;

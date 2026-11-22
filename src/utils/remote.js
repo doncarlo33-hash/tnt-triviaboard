@@ -20,7 +20,7 @@ async function relayPushState(roomId, state) {
       method: 'PUT',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(state),
+      body: JSON.stringify({ ...state, _hostNow: Date.now() }),
     });
   } catch { /* best-effort */ }
 }
@@ -86,6 +86,8 @@ export function useRemoteHost(state, onMessage, enabled = true) {
   const peerRef = useRef(null);
   const relayActiveRef = useRef(false);
   const roomIdRef = useRef(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   // --- PeerJS (kept for production / when relay is unavailable) ---
   useEffect(() => {
@@ -327,7 +329,4 @@ export function usePlayerConnection(targetRoomId) {
     if (!sent && targetRoomId) {
       relaySendMessage(targetRoomId, msg);
     }
-  }, [targetRoomId, connRef]);
-
-  return { remoteState, status, sendMessage };
-}
+  }, [targetRoomId,

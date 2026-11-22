@@ -25,6 +25,8 @@ const defaultSettings = {
   muteSoundEffects: false,
   hidePlayerQR: false,
   hostIpOverride: '',
+  questionTimerSeconds: 60,
+  autoStartTimer: true,
 };
 
 function loadSettings() {

@@ -5,7 +5,7 @@ import RoundController from './RoundController.jsx';
 import { useSettings } from '../settingsStore.js';
 import { verifyTriviaAnswersBatch } from '../utils/ai.js';
 
-export default function QuestionModal({ state, modalQuestion, closeModal, updateState, applyBoardScore, setRevealAnswer, setShowTeams, setFullscreenImage, playActiveQuestionMedia, setAwardSelectedTeamIds, setRoundStage, restartQuestionTimer, showLeaderboardOnDisplay, showBoardOnDisplay }) {
+export default function QuestionModal({ state, modalQuestion, closeModal, updateState, applyBoardScore, resetQuestion, revokeQuestionTeamScore, setRevealAnswer, setShowTeams, setFullscreenImage, playActiveQuestionMedia, setAwardSelectedTeamIds, setRoundStage, restartQuestionTimer, showLeaderboardOnDisplay, showBoardOnDisplay }) {
   const { categoryIndex, questionIndex } = modalQuestion;
   const category = state.categories[categoryIndex];
   const question = category.questions[questionIndex];
@@ -13,6 +13,7 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
   const isAnswerVisible = Boolean(state.activeQuestion?.revealAnswer);
   const areTeamsVisible = Boolean(state.activeQuestion?.showTeams);
   const isImageFullscreen = Boolean(state.activeQuestion?.fullscreenImage);
+  const hasQuestionProgress = Boolean(question.answered || (Array.isArray(question.awardedTeamIds) && question.awardedTeamIds.length > 0));
 
   return (
     <div className="modal-backdrop" onClick={closeModal}>
@@ -22,6 +23,20 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
             <p className="section-label">Question Controls</p>
             <h2>{questionTitle}</h2>
           </div>
+          {hasQuestionProgress && (
+            <button
+              type="button"
+              className="secondary-button"
+              style={{ borderColor: 'rgba(255, 100, 100, 0.45)', color: '#ffb3b3' }}
+              onClick={() => {
+                if (window.confirm("Reset this question? Any points awarded for this question will be rolled back and it will be marked unasked.")) {
+                  resetQuestion(categoryIndex, questionIndex);
+                }
+              }}
+            >
+              Reset Question
+            </button>
+          )}
         </div>
         <div className="question-modal-body">
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
@@ -32,7 +47,7 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
                 onChange={(value) => updateState((draft) => {
                   draft.categories[categoryIndex].questions[questionIndex].text = value;
                   return draft;
-                })}
+                }, { coalesceKey: `q-text-${categoryIndex}-${questionIndex}` })}
               />
               <LabeledInput
                 label="Answer"
@@ -40,7 +55,7 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
                 onChange={(value) => updateState((draft) => {
                   draft.categories[categoryIndex].questions[questionIndex].answer = value;
                   return draft;
-                })}
+                }, { coalesceKey: `q-ans-${categoryIndex}-${questionIndex}` })}
               />
               <AIVerificationPanel question={question} />
             </div>
@@ -93,6 +108,7 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
             question={question}
             submittedAnswers={state.submittedAnswers || {}}
             onApply={(teamIds) => applyBoardScore(teamIds, categoryIndex, question)}
+            onRevoke={(teamId) => revokeQuestionTeamScore(categoryIndex, questionIndex, teamId)}
             onSelectionChange={setAwardSelectedTeamIds}
             onClose={closeModal}
           />
@@ -103,7 +119,7 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
   );
 }
 
-export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, submittedAnswers = {}, onApply, onSelectionChange, onClose }) {
+export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, submittedAnswers = {}, onApply, onRevoke, onSelectionChange, onClose }) {
   const { settings } = useSettings();
   const [selectedTeamIds, setSelectedTeamIds] = useState([]);
   const [isAutoGrading, setIsAutoGrading] = useState(false);
@@ -241,7 +257,26 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
                       : "Double ready"}
                 </span>
               )}
-              {awardedTeamIds.includes(team.id) && <span className="double-tag used">Awarded</span>}
+              {awardedTeamIds.includes(team.id) && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
+                  <span className="double-tag used">Awarded</span>
+                  {onRevoke && (
+                    <button
+                      type="button"
+                      className="tiny-button"
+                      style={{ padding: '3px 8px', fontSize: '0.72rem', borderColor: 'rgba(255, 100, 100, 0.4)', color: '#ffb3b3' }}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onRevoke(team.id);
+                      }}
+                      title="Roll back points awarded to this team for this question"
+                    >
+                      Undo
+                    </button>
+                  )}
+                </span>
+              )}
             </label>
           );
         })}

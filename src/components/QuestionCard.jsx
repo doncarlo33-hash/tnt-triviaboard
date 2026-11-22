@@ -88,17 +88,24 @@ export default function QuestionCard({ title, subtitle, question, displayMode = 
         </div>
       )}
       {showAnswerReveal && (
-        <motion.div 
-          className="answer-reveal-card"
-          initial={{ opacity: 0, rotateX: -90, y: 20 }}
-          animate={{ opacity: 1, rotateX: 0, y: 0 }}
-          transition={{ type: "spring", stiffness: 300, damping: 20, mass: 1.2 }}
-        >
-          <p className="answer-reveal-label">Answer</p>
-          <div className="answer-reveal-text">
-            <ReactMarkdown>{question.answer}</ReactMarkdown>
-          </div>
-        </motion.div>
+        <div className="answer-reveal-stage">
+          {question.text && (
+            <div className="answer-context-prompt">
+              <ReactMarkdown>{question.text}</ReactMarkdown>
+            </div>
+          )}
+          <motion.div 
+            className="answer-reveal-card"
+            initial={{ opacity: 0, rotateX: -90, y: 20 }}
+            animate={{ opacity: 1, rotateX: 0, y: 0 }}
+            transition={{ type: "spring", stiffness: 300, damping: 20, mass: 1.2 }}
+          >
+            <p className="answer-reveal-label">Correct Answer</p>
+            <div className="answer-reveal-text">
+              <ReactMarkdown>{question.answer}</ReactMarkdown>
+            </div>
+          </motion.div>
+        </div>
       )}
       {displayMode && showTeams && <DisplayTeamsList teams={teams} selectedTeamIds={selectedTeamIds} awardPoints={question.points} awardMoment={awardMoment} />}
       {fullscreenImageUrl && createPortal(
@@ -116,11 +123,18 @@ export default function QuestionCard({ title, subtitle, question, displayMode = 
 
 export function QuestionTimer({ timerKey }) {
   const timerSeconds = useQuestionTimer(timerKey);
+  const pct = Math.max(0, Math.min(100, (timerSeconds / QUESTION_TIMER_SECONDS) * 100));
+  const statusClass = timerSeconds <= 10 ? " ending" : timerSeconds <= 25 ? " warning" : "";
 
   return (
-    <div className={`question-timer${timerSeconds <= 10 ? " ending" : ""}`}>
-      <span>Time</span>
-      <strong>{formatTimer(timerSeconds)}</strong>
+    <div className={`question-timer${statusClass}`}>
+      <div className="question-timer-top">
+        <span>Time</span>
+        <strong>{formatTimer(timerSeconds)}</strong>
+      </div>
+      <div className="question-timer-bar" aria-hidden="true">
+        <div className="question-timer-bar-fill" style={{ width: `${pct}%` }} />
+      </div>
     </div>
   );
 }
@@ -177,17 +191,22 @@ export function DisplayTeamsList({ teams, selectedTeamIds = [], awardPoints = 0,
               const rank = column.columnIndex * teamsPerColumn + teamIndex + 1;
               const isSelected = selectedTeamIds.includes(team.id);
               const isAwarding = awardingTeamIds.has(team.id);
+              const isArmed = team.doubleTapStatus === "armed";
+              const podiumClass = rank === 1 ? " podium-1" : rank === 2 ? " podium-2" : rank === 3 ? " podium-3" : "";
               return (
                 <motion.div 
                   layout
                   initial={{ opacity: 0, x: -15 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                  className={`leaderboard-row${isSelected ? " selected" : ""}${isAwarding ? " awarding" : ""}`} 
+                  className={`leaderboard-row${podiumClass}${isSelected ? " selected" : ""}${isAwarding ? " awarding" : ""}`} 
                   key={team.id}
                 >
-                  <span className="leaderboard-rank">{rank}</span>
-                  <span className={`leaderboard-name${team.doubleTapStatus !== "ready" ? " energized" : ""}`}>{team.name}</span>
+                  <span className={`leaderboard-rank${podiumClass}`}>{rank}</span>
+                  <span className={`leaderboard-name${isArmed ? " energized" : ""}`}>
+                    <span className="leaderboard-name-text">{team.name}</span>
+                    {isArmed && <span className="double-tap-live-badge">⚡ 2X</span>}
+                  </span>
                   <span className="leaderboard-score">
                     {isSelected && <span className="leaderboard-award">+{awardPoints}</span>}
                     <span className="leaderboard-total">{team.total}</span>

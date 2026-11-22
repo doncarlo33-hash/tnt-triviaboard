@@ -1,5 +1,34 @@
-import { STANDARD_POINT_VALUES, BOOSTER_POINTS } from '../config.js';
+import { STANDARD_POINT_VALUES, BOOSTER_POINTS, QUESTION_TIMER_SECONDS } from '../config.js';
+import { ALL_THEME_CLASSES } from '../settingsStore.js';
 import { numberOrZero, normalizeIdList, normalizeWagerMap, clampFinalWagers, getTeamTotal, generateUUID } from './helpers.js';
+
+export function createDefaultTieBreaker() {
+  return {
+    prompt: "",
+    targetAnswer: "",
+    closestWithoutGoingOver: false,
+    revealResult: false,
+    teamIds: [],
+    guesses: {},
+    winnerTeamId: null,
+  };
+}
+
+export function normalizeTieBreaker(candidate) {
+  const tb = candidate && typeof candidate === "object" ? candidate : {};
+  const guesses = tb.guesses && typeof tb.guesses === "object" && !Array.isArray(tb.guesses)
+    ? Object.fromEntries(Object.entries(tb.guesses).map(([k, v]) => [k, String(v ?? "")]))
+    : {};
+  return {
+    prompt: String(tb.prompt || ""),
+    targetAnswer: String(tb.targetAnswer ?? ""),
+    closestWithoutGoingOver: Boolean(tb.closestWithoutGoingOver),
+    revealResult: Boolean(tb.revealResult),
+    teamIds: normalizeIdList(tb.teamIds),
+    guesses,
+    winnerTeamId: typeof tb.winnerTeamId === "string" ? tb.winnerTeamId : null,
+  };
+}
 
 export function createDefaultState() {
   return {
@@ -24,7 +53,10 @@ export function createDefaultState() {
       ],
     },
     submittedAnswers: {},
-    teamClaims: {}
+    teamClaims: {},
+    allowSelfRegister: false,
+    finalWagersSubmitted: {},
+    tieBreaker: createDefaultTieBreaker(),
   };
 }
 
@@ -51,6 +83,7 @@ export function createFinalQuestion(title) {
     title,
     text: "",
     answer: "",
+    notes: "",
     imageUrl: "",
     audioUrl: "",
     videoUrl: "",
@@ -97,8 +130,6 @@ export function normalizeState(candidate) {
           f1: numberOrZero(team.f1),
           f2: numberOrZero(team.f2),
           boost: numberOrZero(team.boost),
-          onFire: Boolean(team.onFire),
-          sweptCount: numberOrZero(team.sweptCount),
         };
       })
     : fallback.teams;
@@ -111,6 +142,7 @@ export function normalizeState(candidate) {
             title: question.title || `Final Question ${index + 1}`,
             text: question.text || "",
             answer: question.answer || "",
+            notes: question.notes || "",
             imageUrl: question.imageUrl || "",
             audioUrl: question.audioUrl || "",
             videoUrl: question.videoUrl || "",
@@ -123,11 +155,6 @@ export function normalizeState(candidate) {
 
   clampFinalWagers(finalRound, teams);
 
-  const ALL_THEMES = [
-    'theme-classic', 'theme-blue', 'theme-cyberpunk', 'theme-dark',
-    'theme-christmas', 'theme-halloween', 'theme-stpatricks', 'theme-july4th', 'theme-thanksgiving'
-  ];
-
   return {
     categories,
     teams,
@@ -135,12 +162,15 @@ export function normalizeState(candidate) {
     awardMoment: normalizeAwardMoment(source.awardMoment, teams),
     displayView: normalizeDisplayView(source.displayView),
     displayCategoryIndex: normalizeDisplayCategoryIndex(source.displayCategoryIndex),
-    displayTheme: ALL_THEMES.includes(source.displayTheme) ? source.displayTheme : 'theme-classic',
+    displayTheme: ALL_THEME_CLASSES.includes(source.displayTheme) ? source.displayTheme : 'theme-classic',
     hasStartedGame: Boolean(source.hasStartedGame),
     openingMusicPlaying: Boolean(source.openingMusicPlaying),
     finalRound,
     submittedAnswers: source.submittedAnswers && typeof source.submittedAnswers === "object" ? source.submittedAnswers : fallback.submittedAnswers,
-    teamClaims: source.teamClaims && typeof source.teamClaims === "object" ? source.teamClaims : fallback.teamClaims
+    teamClaims: source.teamClaims && typeof source.teamClaims === "object" ? source.teamClaims : fallback.teamClaims,
+    allowSelfRegister: Boolean(source.allowSelfRegister),
+    finalWagersSubmitted: source.finalWagersSubmitted && typeof source.finalWagersSubmitted === "object" && !Array.isArray(source.finalWagersSubmitted) ? source.finalWagersSubmitted : {},
+    tieBreaker: normalizeTieBreaker(source.tieBreaker),
   };
 }
 
@@ -158,11 +188,13 @@ export function createBoardQuestion(points, kind) {
     kind,
     text: "",
     answer: "",
+    notes: "",
     imageUrl: "",
     audioUrl: "",
     videoUrl: "",
     answered: false,
     awardedTeamIds: [],
+    awardedPoints: {},
   };
 }
 
@@ -187,11 +219,13 @@ export function normalizeQuestions(candidateQuestions) {
       kind: "standard",
       text: sourceQuestion?.text || "",
       answer: sourceQuestion?.answer || "",
+      notes: sourceQuestion?.notes || "",
       imageUrl: sourceQuestion?.imageUrl || "",
       audioUrl: sourceQuestion?.audioUrl || "",
       videoUrl: sourceQuestion?.videoUrl || "",
       answered: Boolean(sourceQuestion?.answered),
       awardedTeamIds: normalizeIdList(sourceQuestion?.awardedTeamIds),
+      awardedPoints: sourceQuestion?.awardedPoints && typeof sourceQuestion.awardedPoints === "object" ? sourceQuestion.awardedPoints : {},
     };
   });
 
@@ -207,11 +241,13 @@ export function normalizeQuestions(candidateQuestions) {
     kind: "booster",
     text: boosterQuestion?.text || "",
     answer: boosterQuestion?.answer || "",
+    notes: boosterQuestion?.notes || "",
     imageUrl: boosterQuestion?.imageUrl || "",
     audioUrl: boosterQuestion?.audioUrl || "",
     videoUrl: boosterQuestion?.videoUrl || "",
     answered: Boolean(boosterQuestion?.answered),
     awardedTeamIds: normalizeIdList(boosterQuestion?.awardedTeamIds),
+    awardedPoints: boosterQuestion?.awardedPoints && typeof boosterQuestion.awardedPoints === "object" ? boosterQuestion.awardedPoints : {},
   });
 
   return normalized;
@@ -241,7 +277,7 @@ export function normalizeDisplayCategoryIndex(index) {
 }
 
 export function normalizeDisplayView(view) {
-  return ["board", "leaderboard", "halftime", "finalInstructions", "finalCategories", "endGame", "recap", "rules", "social", "playerJoin"].includes(view) ? view : "board";
+  return ["board", "leaderboard", "halftime", "finalInstructions", "finalCategories", "endGame", "recap", "rules", "social", "playerJoin", "tieBreaker"].includes(view) ? view : "board";
 }
 
 export function normalizeAwardMoment(awardMoment, teams) {
@@ -281,6 +317,11 @@ export function normalizeActiveQuestion(activeQuestion, categories, finalQuestio
   }
 
   const showTeams = Boolean(activeQuestion.showTeams);
+  const timerDuration = Math.max(5, numberOrZero(activeQuestion.timerDuration) || QUESTION_TIMER_SECONDS);
+  const timerRemaining =
+    activeQuestion.timerRemaining !== undefined
+      ? Math.max(0, numberOrZero(activeQuestion.timerRemaining))
+      : timerDuration;
   const baseActiveQuestion = {
     revealAnswer: Boolean(activeQuestion.revealAnswer) && !showTeams,
     showTeams,
@@ -288,6 +329,11 @@ export function normalizeActiveQuestion(activeQuestion, categories, finalQuestio
     mediaPlayTrigger: numberOrZero(activeQuestion.mediaPlayTrigger),
     timerRestartKey: numberOrZero(activeQuestion.timerRestartKey),
     selectedTeamIds: normalizeIdList(activeQuestion.selectedTeamIds),
+    timerDuration,
+    timerRemaining,
+    timerRunning: activeQuestion.timerRunning !== undefined ? Boolean(activeQuestion.timerRunning) : true,
+    timerStartedAt: activeQuestion.timerStartedAt ? numberOrZero(activeQuestion.timerStartedAt) : null,
+    answersLocked: Boolean(activeQuestion.answersLocked),
   };
 
   if (activeQuestion.type === "board") {
@@ -319,13 +365,37 @@ export function normalizeActiveQuestion(activeQuestion, categories, finalQuestio
 export function getRankedTeams(teams) {
   return [...teams]
     .map((team) => ({ ...team, total: getTeamTotal(team) }))
-    .sort((left, right) => right.total - left.total || left.name.localeCompare(right.name));
+    .sort((left, right) =>
+      right.total - left.total ||
+      numberOrZero(right.tb) - numberOrZero(left.tb) ||
+      left.name.localeCompare(right.name)
+    );
 }
 
 export function getActiveQuestion(state) {
   if (!state.activeQuestion) {
     return null;
   }
+
+  const timerDuration = Math.max(5, numberOrZero(state.activeQuestion.timerDuration) || QUESTION_TIMER_SECONDS);
+  const timerRemaining =
+    state.activeQuestion.timerRemaining !== undefined
+      ? Math.max(0, numberOrZero(state.activeQuestion.timerRemaining))
+      : timerDuration;
+
+  const sharedTimerProps = {
+    revealAnswer: Boolean(state.activeQuestion.revealAnswer),
+    showTeams: Boolean(state.activeQuestion.showTeams),
+    fullscreenImage: Boolean(state.activeQuestion.fullscreenImage),
+    mediaPlayTrigger: numberOrZero(state.activeQuestion.mediaPlayTrigger),
+    timerRestartKey: numberOrZero(state.activeQuestion.timerRestartKey),
+    selectedTeamIds: Array.isArray(state.activeQuestion.selectedTeamIds) ? state.activeQuestion.selectedTeamIds : [],
+    timerDuration,
+    timerRemaining,
+    timerRunning: state.activeQuestion.timerRunning !== undefined ? Boolean(state.activeQuestion.timerRunning) : true,
+    timerStartedAt: state.activeQuestion.timerStartedAt ? numberOrZero(state.activeQuestion.timerStartedAt) : null,
+    answersLocked: Boolean(state.activeQuestion.answersLocked),
+  };
 
   if (state.activeQuestion.type === "board") {
     const category = state.categories[state.activeQuestion.categoryIndex];
@@ -338,12 +408,7 @@ export function getActiveQuestion(state) {
       title: category.title,
       subtitle: question.kind === "booster" ? "BOOST" : `${question.points} Points`,
       question,
-      revealAnswer: Boolean(state.activeQuestion.revealAnswer),
-      showTeams: Boolean(state.activeQuestion.showTeams),
-      fullscreenImage: Boolean(state.activeQuestion.fullscreenImage),
-      mediaPlayTrigger: numberOrZero(state.activeQuestion.mediaPlayTrigger),
-      timerRestartKey: numberOrZero(state.activeQuestion.timerRestartKey),
-      selectedTeamIds: Array.isArray(state.activeQuestion.selectedTeamIds) ? state.activeQuestion.selectedTeamIds : [],
+      ...sharedTimerProps,
     };
   }
 
@@ -360,12 +425,7 @@ export function getActiveQuestion(state) {
     title: question.title,
     subtitle: "Final Round",
     question,
-    revealAnswer: Boolean(state.activeQuestion.revealAnswer),
-    showTeams: Boolean(state.activeQuestion.showTeams),
-    fullscreenImage: Boolean(state.activeQuestion.fullscreenImage),
-    mediaPlayTrigger: numberOrZero(state.activeQuestion.mediaPlayTrigger),
-    timerRestartKey: numberOrZero(state.activeQuestion.timerRestartKey),
-    selectedTeamIds: Array.isArray(state.activeQuestion.selectedTeamIds) ? state.activeQuestion.selectedTeamIds : [],
+    ...sharedTimerProps,
   };
 }
 

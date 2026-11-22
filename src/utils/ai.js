@@ -5,7 +5,7 @@ export async function verifyTriviaAnswer(apiKey, questionPrompt, officialAnswer,
 
   const systemPrompt = `You are an impartial trivia judge. The question is: "${questionPrompt}". The official answer is: "${officialAnswer}". A team has guessed: "${teamGuess}". Is the team's guess correct, partially correct, or incorrect? Start your response with exactly one of those three phrases. Be lenient on spelling errors and typos unless the question is explicitly testing spelling. Then, provide a very brief 1-2 sentence explanation for your ruling.`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
   try {
     const response = await fetch(url, {
@@ -69,7 +69,7 @@ Do not include markdown formatting like \`\`\`json. Return ONLY the raw JSON arr
 Here are the guesses:
 ${inputPayload}`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
   try {
     const response = await fetch(url, {
@@ -85,7 +85,8 @@ ${inputPayload}`;
         ],
         generationConfig: {
           temperature: 0.1, // low temperature for consistent judging
-          maxOutputTokens: 2000 // allow enough tokens for the JSON array
+          maxOutputTokens: 2000, // allow enough tokens for the JSON array
+          responseMimeType: "application/json"
         }
       })
     });

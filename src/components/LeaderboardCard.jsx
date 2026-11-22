@@ -5,10 +5,11 @@ import { useTilt } from '../utils/useTilt.js';
 
 
 
-export default function LeaderboardCard({ teams }) {
+export default function LeaderboardCard({ teams, submittedAnswers = {} }) {
   const tilt = useTilt();
   const { columns: leaderboardColumns, teamsPerColumn } = getLeaderboardColumns(teams);
   const densityClass = leaderboardColumns.length > 4 ? " compact ultra-compact" : leaderboardColumns.length > 2 ? " compact" : "";
+  const submittedTeamIds = new Set(Object.keys(submittedAnswers || {}).filter((k) => Boolean(submittedAnswers[k])));
 
   return (
     <section
@@ -27,17 +28,26 @@ export default function LeaderboardCard({ teams }) {
           <div className="leaderboard-column" key={`leaderboard-column-${column.columnIndex}`}>
             {column.teams.map((team, teamIndex) => {
               const rank = column.columnIndex * teamsPerColumn + teamIndex + 1;
+              const isArmed = team.doubleTapStatus === "armed";
+              const isUsed = team.doubleTapStatus === "used";
+              const hasSubmitted = submittedTeamIds.has(team.id);
+              const podiumClass = rank === 1 ? " podium-1" : rank === 2 ? " podium-2" : rank === 3 ? " podium-3" : "";
               return (
                 <motion.div 
                   layout
                   initial={{ opacity: 0, x: -15 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                  className="leaderboard-row" 
+                  className={`leaderboard-row${podiumClass}${isArmed ? " row-energized" : ""}`} 
                   key={team.id}
                 >
-                  <span className="leaderboard-rank">{rank}</span>
-                  <span className={`leaderboard-name${team.doubleTapStatus !== "ready" ? " energized" : ""}${team.onFire ? " on-fire" : ""}`}>{team.name}</span>
+                  <span className={`leaderboard-rank${podiumClass}`}>{rank}</span>
+                  <span className={`leaderboard-name${isArmed ? " energized" : ""}`}>
+                    <span className="leaderboard-name-text">{team.name}</span>
+                    {isArmed && <span className="double-tap-live-badge" title="Double Tap Active">⚡ 2X</span>}
+                    {isUsed && <span className="double-tap-used-pill" title="Double Tap Used">2X ✓</span>}
+                    {hasSubmitted && <span className="submitted-live-badge" title="Answer Locked In">✓</span>}
+                  </span>
                   <span className="leaderboard-score">
                     <AnimatedNumber value={team.total} />
                   </span>

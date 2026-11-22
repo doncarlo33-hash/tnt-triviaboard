@@ -63,31 +63,31 @@ export default React.memo(function ScoreboardPanel({ teams, setState, updateStat
   );
 });
 
-function TeamRowComponent({ team, rankIndex, currentCategoryIndex, setState, updateState, teamClaim }) {
+function TeamRowComponent({ team, rankIndex, currentCategoryIndex, updateState, teamClaim }) {
   return (
     <tr>
       <td className="score-rank">{rankIndex + 1}</td>
-      <NumericCell value={team.tb} onChange={(value) => updateTeamValue(setState, team.id, "tb", value)} />
+      <NumericCell value={team.tb} onChange={(value) => updateTeamValue(updateState, team.id, "tb", value)} />
       <td>
         <DoubleTapCell
           team={team}
           currentCategoryIndex={currentCategoryIndex}
-          onToggle={() => updateTeamDoubleTap(setState, team.id, currentCategoryIndex)}
+          onToggle={() => updateTeamDoubleTap(updateState, team.id, currentCategoryIndex)}
         />
       </td>
       <td>
-        <input value={team.name} onChange={(event) => updateTeamValue(setState, team.id, "name", event.target.value)} />
+        <input value={team.name} onChange={(event) => updateTeamValue(updateState, team.id, "name", event.target.value)} />
       </td>
       {team.rounds.map((score, roundIndex) => (
         <NumericCell
           key={`${team.id}-${roundIndex}`}
           value={score}
-          onChange={(value) => updateTeamRound(setState, team.id, roundIndex, value)}
+          onChange={(value) => updateTeamRound(updateState, team.id, roundIndex, value)}
         />
       ))}
-      <NumericCell value={team.f1} onChange={(value) => updateTeamValue(setState, team.id, "f1", value)} />
-      <NumericCell value={team.f2} onChange={(value) => updateTeamValue(setState, team.id, "f2", value)} />
-      <NumericCell value={team.boost} onChange={(value) => updateTeamValue(setState, team.id, "boost", value)} />
+      <NumericCell value={team.f1} onChange={(value) => updateTeamValue(updateState, team.id, "f1", value)} />
+      <NumericCell value={team.f2} onChange={(value) => updateTeamValue(updateState, team.id, "f2", value)} />
+      <NumericCell value={team.boost} onChange={(value) => updateTeamValue(updateState, team.id, "boost", value)} />
       <td className="score-total">{team.total}</td>
       <td>
         <div className="team-tools">

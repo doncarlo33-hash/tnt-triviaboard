@@ -79,7 +79,7 @@ export default function FinalRoundPanel({
               onChange={(value) => updateState((draft) => {
                 draft.finalRound.questions[questionIndex].title = value;
                 return draft;
-              })}
+              }, { coalesceKey: `final-title-${questionIndex}` })}
             />
             <LabeledTextarea
               label="Prompt"
@@ -87,7 +87,7 @@ export default function FinalRoundPanel({
               onChange={(value) => updateState((draft) => {
                 draft.finalRound.questions[questionIndex].text = value;
                 return draft;
-              })}
+              }, { coalesceKey: `final-text-${questionIndex}` })}
             />
             <LabeledInput
               label="Answer"
@@ -95,7 +95,7 @@ export default function FinalRoundPanel({
               onChange={(value) => updateState((draft) => {
                 draft.finalRound.questions[questionIndex].answer = value;
                 return draft;
-              })}
+              }, { coalesceKey: `final-ans-${questionIndex}` })}
             />
             </div>
         </div>

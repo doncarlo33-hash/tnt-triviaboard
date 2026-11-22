@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import * as XLSX from "xlsx";
-import { STORAGE_KEY, SCREEN_PARAM, AWARD_MOMENT_DURATION_MS } from './config.js';
+import { useMemo, useRef, useState, useCallback } from "react";
+import { STORAGE_KEY } from './config.js';
 import { getScreenMode, numberOrZero, getTeamTotal, getClampedFinalWagerPair, parseQuestionRows, getQuestionMediaTarget } from './utils/helpers.js';
 import { createDefaultState, normalizeState, loadState, getCurrentCategoryIndex, getActiveQuestion, getRankedTeams } from './utils/state.js';
 import { saveMediaFile, inlineGameMediaRefs, storeInlineGameMediaRefs } from './utils/media.js';
 import { audioEngine } from './utils/audio.js';
 import { useRemoteHost } from './utils/remote.js';
 import PlayerScreen from './components/PlayerScreen.jsx';
-import { useSettings, applyThemeToBody } from './settingsStore.js';
+import { useSettings } from './settingsStore.js';
+import { useDisplaySync } from './hooks/useDisplaySync.js';
+import { useDisplayWindow } from './hooks/useDisplayWindow.js';
+import { useGameHotkeys } from './hooks/useGameHotkeys.js';
 
 import RoundController from './components/RoundController.jsx';
 import QuestionCard from './components/QuestionCard.jsx';
@@ -28,7 +30,6 @@ export default function App() {
   const screen = getScreenMode();
   const isDisplayScreen = screen === "display";
   const isPlayerScreen = screen === "player";
-  const displayWindowRef = useRef(null);
   const [state, setState] = useState(() => loadState(STORAGE_KEY));
   const { settings } = useSettings();
   const [modalQuestion, setModalQuestion] = useState(null);
@@ -37,17 +38,29 @@ export default function App() {
   const [showAudioSetup, setShowAudioSetup] = useState(false);
   const [showHotkeyGuide, setShowHotkeyGuide] = useState(false);
   const [showHostQR, setShowHostQR] = useState(false);
+  const [undoCount, setUndoCount] = useState(0);
   const undoStackRef = useRef([]);
+  const lastCoalesceRef = useRef({ key: null, time: 0 });
 
+  const updateState = useCallback((updater, options = {}) => {
+    const now = Date.now();
+    const coalesceKey = options?.coalesceKey || null;
+    const shouldCoalesce =
+      Boolean(coalesceKey) &&
+      lastCoalesceRef.current.key === coalesceKey &&
+      now - lastCoalesceRef.current.time < 1500;
 
+    lastCoalesceRef.current = { key: coalesceKey, time: now };
 
-  const updateState = useCallback((updater) => {
     setState((current) => {
       const clonedCurrent = structuredClone(current);
       const nextState = updater(clonedCurrent);
-      undoStackRef.current.push(current);
-      if (undoStackRef.current.length > 20) {
-        undoStackRef.current.shift();
+      if (options?.recordUndo !== false && !shouldCoalesce) {
+        undoStackRef.current.push(current);
+        if (undoStackRef.current.length > 30) {
+          undoStackRef.current.shift();
+        }
+        setUndoCount(undoStackRef.current.length);
       }
       return nextState || clonedCurrent;
     });
@@ -85,225 +98,53 @@ export default function App() {
   const { roomId, connectionCount } = useRemoteHost(state, handleIncomingMessage, !isDisplayScreen && !isPlayerScreen);
   const [broadcastRoomId, setBroadcastRoomId] = useState(null);
 
-  // Persist game state to localStorage (debounced)
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (error) {
-        console.error("Could not save game state", error);
-        window.alert("The game state could not be saved. Large media files are now stored separately; try uploading that media again.");
-      }
-    }, 300);
-    return () => window.clearTimeout(timeoutId);
-  }, [state]);
-
-  // Persist roomId to localStorage so the display screen can pick it up immediately
-  useEffect(() => {
-    if (roomId && !isDisplayScreen && !isPlayerScreen) {
-      window.localStorage.setItem('trivia_active_room_id', roomId);
-    }
-  }, [roomId, isDisplayScreen, isPlayerScreen]);
-
-  // Fast cross-tab sync for display window using BroadcastChannel
-  const lastBroadcastTimeRef = useRef(0);
-  
-  useEffect(() => {
-    const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' 
-      ? new BroadcastChannel('trivia-state-sync')
-      : null;
-
-    if (isDisplayScreen) {
-      if (channel) {
-        channel.onmessage = (event) => {
-          if (event.data?.type === 'STATE_UPDATE') {
-            lastBroadcastTimeRef.current = Date.now();
-            setState(event.data.state);
-            if (event.data.roomId) {
-              setBroadcastRoomId(event.data.roomId);
-            }
-          }
-        };
-      }
-
-      // Fallback polling for initial load or unsupported browsers
-      const interval = setInterval(() => {
-        // If we received a broadcast update in the last 2 seconds, localStorage might be stale
-        // due to the 300ms debounce on the admin side. Skip polling to avoid a race condition.
-        if (Date.now() - lastBroadcastTimeRef.current < 2000) {
-          return;
-        }
-        try {
-          const rawState = window.localStorage.getItem(STORAGE_KEY);
-          if (rawState) {
-            const parsed = JSON.parse(rawState);
-            setState(prev => {
-              if (JSON.stringify(prev) !== rawState) {
-                return normalizeState(parsed);
-              }
-              return prev;
-            });
-          }
-          const rawSettings = window.localStorage.getItem('trivia-scoreboard-settings');
-          if (rawSettings) {
-            const { theme } = JSON.parse(rawSettings);
-            if (theme) applyThemeToBody(theme);
-          }
-          const storedRoomId = window.localStorage.getItem('trivia_active_room_id');
-          if (storedRoomId) {
-            setBroadcastRoomId(prev => storedRoomId !== prev ? storedRoomId : prev);
-          }
-        } catch (e) {}
-      }, 1000);
-
-      return () => {
-        if (channel) channel.close();
-        clearInterval(interval);
-      };
-    } else {
-      // Admin screen instantly pushes updates to display screen
-      if (channel) {
-        channel.postMessage({ type: 'STATE_UPDATE', state, roomId });
-      }
-      return () => {
-        if (channel) channel.close();
-      };
-    }
-  }, [isDisplayScreen, state, roomId]);
-
-  // Apply theme class to body whenever settings change, and push to display window
-  useEffect(() => {
-    applyThemeToBody(settings.theme);
-
-    // Push to display window using the same proven pattern as fullscreen/music control
-    const displayWindow = displayWindowRef.current || window.__triviaDisplayWindow;
-    if (displayWindow && !displayWindow.closed && displayWindow.__triviaDisplayControls?.setTheme) {
-      displayWindow.__triviaDisplayControls.setTheme(settings.theme);
-    }
-  }, [settings.theme]);
-
-  useEffect(() => {
-    if (!state.awardMoment) {
-      return undefined;
-    }
-
-    const awardMomentId = state.awardMoment.id;
-    const timeoutId = window.setTimeout(() => {
-      setState((current) => {
-        if (current.awardMoment?.id !== awardMomentId) {
-          return current;
-        }
-        const draft = structuredClone(current);
-        draft.awardMoment = null;
-        return draft;
-      });
-    }, AWARD_MOMENT_DURATION_MS);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [state.awardMoment?.id]);
-
   const rankedTeams = useMemo(() => getRankedTeams(state.teams), [state.teams]);
-
   const currentCategoryIndex = useMemo(() => getCurrentCategoryIndex(state.categories), [state.categories]);
-
   const activeQuestion = useMemo(() => getActiveQuestion(state), [state.activeQuestion, state.categories, state.finalRound.questions]);
 
-  useEffect(() => {
-    if (currentCategoryIndex === null) {
-      return;
-    }
-    setState((current) => {
-      let changed = false;
-      const draft = structuredClone(current);
-      draft.teams.forEach((team) => {
-        if (
-          team.doubleTapStatus === "armed" &&
-          team.doubleTapCategoryIndex !== null &&
-          team.doubleTapCategoryIndex < currentCategoryIndex
-        ) {
-          team.doubleTapStatus = "used";
-          team.doubleTapCategoryIndex = null;
-          changed = true;
-        }
-      });
-      return changed ? draft : current;
-    });
-  }, [currentCategoryIndex]);
+  const {
+    displayWindowRef,
+    magicDisplayLaunch,
+    toggleDisplayFullscreen,
+    setOpeningMusicPlaying,
+    startOpeningGame,
+    showOpeningScreen,
+    showEndGameOnDisplay,
+  } = useDisplayWindow(updateState);
 
-
+  useDisplaySync({
+    state,
+    setState,
+    roomId,
+    isDisplayScreen,
+    isPlayerScreen,
+    setBroadcastRoomId,
+    theme: settings.theme,
+    displayWindowRef,
+    currentCategoryIndex,
+  });
 
   function handleUndo() {
     if (undoStackRef.current.length > 0) {
       const prevState = undoStackRef.current.pop();
+      lastCoalesceRef.current = { key: null, time: 0 };
+      setUndoCount(undoStackRef.current.length);
       setState(prevState);
-      audioEngine.play('swoosh', 0.5);
     }
   }
 
-  // Global keyboard hotkeys
-  useEffect(() => {
-    function handleKeyDown(event) {
-      // Don't trigger hotkeys when typing in inputs
-      const tag = event.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-        return;
-      }
-
-      if (event.key.toLowerCase() === 'z' && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        handleUndo();
-        return;
-      }
-
-      switch (event.key) {
-        case '?':
-          setShowHotkeyGuide((prev) => !prev);
-          break;
-        case 'Escape':
-          if (modalQuestion) closeQuestionModal();
-          break;
-        case ' ':
-          // Space — toggle reveal answer
-          if (state.activeQuestion) {
-            event.preventDefault();
-            setRevealAnswer(!state.activeQuestion.revealAnswer);
-          }
-          break;
-        case 'r':
-        case 'R':
-          // R — restart question timer
-          if (state.activeQuestion) restartQuestionTimer();
-          break;
-        case 'b':
-        case 'B':
-          // B — show board on display
-          showBoardOnDisplay();
-          break;
-        case 'l':
-        case 'L':
-          // L — show leaderboard on display
-          showLeaderboardOnDisplay();
-          break;
-        case '1':
-          // 1 — round stage: question
-          if (state.activeQuestion) setRoundStage('question');
-          break;
-        case '2':
-          // 2 — round stage: answer
-          if (state.activeQuestion) setRoundStage('answer');
-          break;
-        case '3':
-          // 3 — round stage: teams
-          if (state.activeQuestion) setRoundStage('teams');
-          break;
-        default:
-          break;
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalQuestion, state.activeQuestion]);
+  useGameHotkeys({
+    modalQuestion,
+    activeQuestion: state.activeQuestion,
+    handleUndo,
+    setShowHotkeyGuide,
+    closeQuestionModal,
+    setRevealAnswer,
+    restartQuestionTimer,
+    showBoardOnDisplay,
+    showLeaderboardOnDisplay,
+    setRoundStage,
+  });
 
   function resetGame() {
     const confirmed = window.confirm("Reset the board, teams, wagers, and scores?");
@@ -326,13 +167,12 @@ export default function App() {
         c.questions.forEach(q => {
           q.answered = false;
           q.awardedTeamIds = [];
+          q.awardedPoints = {};
         });
       });
       draft.teams.forEach(t => {
         t.tb = 0; t.dbl = 0; t.doubleTapStatus = "ready"; t.doubleTapCategoryIndex = null;
         t.rounds = [0, 0, 0, 0, 0, 0]; t.f1 = 0; t.f2 = 0; t.boost = 0;
-        t.onFire = false;
-        t.sweptCount = 0;
       });
       draft.activeQuestion = null;
       draft.awardMoment = null;
@@ -394,7 +234,10 @@ export default function App() {
     }
 
     try {
-      const buffer = await file.arrayBuffer();
+      const [XLSX, buffer] = await Promise.all([
+        import("xlsx"),
+        file.arrayBuffer(),
+      ]);
       const workbook = XLSX.read(buffer, { type: "array" });
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
@@ -497,7 +340,6 @@ export default function App() {
   }
 
   function openQuestionModal(categoryIndex, questionIndex) {
-    audioEngine.play('swoosh');
     setModalQuestion({ categoryIndex, questionIndex });
     setState((current) => {
       const draft = structuredClone(current);
@@ -512,27 +354,132 @@ export default function App() {
     if (!modalQuestion) {
       return;
     }
-    audioEngine.play('swoosh');
     const { categoryIndex, questionIndex } = modalQuestion;
-    setState((current) => {
-      const draft = structuredClone(current);
+    updateState((draft) => {
       const question = draft.categories?.[categoryIndex]?.questions?.[questionIndex];
       if (question) {
         question.answered = true;
-        
-        // When a question is officially closed, anyone who didn't get points missed it and loses their fire
-        const awarded = Array.isArray(question.awardedTeamIds) ? question.awardedTeamIds : [];
-        draft.teams.forEach(team => {
-          if (!awarded.includes(team.id)) {
-            team.onFire = false;
-          }
-        });
       }
       draft.activeQuestion = null;
       draft.displayView = "board";
       return draft;
     });
     setModalQuestion(null);
+  }
+
+  function getQuestionAwardedDelta(question, team, categoryIndex) {
+    const recorded = question.awardedPoints?.[team.id];
+    if (typeof recorded === "number" && Number.isFinite(recorded)) {
+      return recorded;
+    }
+    if (question.kind === "booster") {
+      return question.points;
+    }
+    const multiplier = team.doubleTapCategoryIndex === categoryIndex ? 2 : 1;
+    return question.points * multiplier;
+  }
+
+  function revokeQuestionTeamScore(categoryIndex, questionIndex, teamId) {
+    updateState((draft) => {
+      const question = draft.categories?.[categoryIndex]?.questions?.[questionIndex];
+      if (!question || !Array.isArray(question.awardedTeamIds) || !question.awardedTeamIds.includes(teamId)) {
+        return draft;
+      }
+      const team = draft.teams.find((entry) => entry.id === teamId);
+      if (team) {
+        const delta = getQuestionAwardedDelta(question, team, categoryIndex);
+        if (question.kind === "booster") {
+          team.boost = Math.max(0, numberOrZero(team.boost) - delta);
+        } else {
+          team.rounds[categoryIndex] = Math.max(0, numberOrZero(team.rounds[categoryIndex]) - delta);
+        }
+      }
+      question.awardedTeamIds = question.awardedTeamIds.filter((id) => id !== teamId);
+      if (question.awardedPoints && typeof question.awardedPoints === "object") {
+        delete question.awardedPoints[teamId];
+      }
+      return draft;
+    });
+  }
+
+  function resetQuestion(categoryIndex, questionIndex) {
+    updateState((draft) => {
+      const question = draft.categories?.[categoryIndex]?.questions?.[questionIndex];
+      if (!question) {
+        return draft;
+      }
+      const awardedIds = Array.isArray(question.awardedTeamIds) ? question.awardedTeamIds : [];
+      awardedIds.forEach((teamId) => {
+        const team = draft.teams.find((entry) => entry.id === teamId);
+        if (!team) return;
+        const delta = getQuestionAwardedDelta(question, team, categoryIndex);
+        if (question.kind === "booster") {
+          team.boost = Math.max(0, numberOrZero(team.boost) - delta);
+        } else {
+          team.rounds[categoryIndex] = Math.max(0, numberOrZero(team.rounds[categoryIndex]) - delta);
+        }
+      });
+      question.answered = false;
+      question.awardedTeamIds = [];
+      question.awardedPoints = {};
+
+      if (
+        draft.activeQuestion?.type === "board" &&
+        draft.activeQuestion.categoryIndex === categoryIndex &&
+        draft.activeQuestion.questionIndex === questionIndex
+      ) {
+        draft.activeQuestion.revealAnswer = false;
+        draft.activeQuestion.showTeams = false;
+        draft.activeQuestion.selectedTeamIds = [];
+      }
+      return draft;
+    });
+  }
+
+  function resetCategory(categoryIndex) {
+    const category = state.categories?.[categoryIndex];
+    if (!category) return;
+    const confirmed = window.confirm(
+      `Reset Category ${categoryIndex + 1} ("${category.title}")? This will mark all questions in this category as unasked and roll back Round ${categoryIndex + 1} scores.`
+    );
+    if (!confirmed) return;
+
+    updateState((draft) => {
+      const draftCategory = draft.categories?.[categoryIndex];
+      if (!draftCategory) return draft;
+
+      draftCategory.questions.forEach((question) => {
+        if (question.kind === "booster" && Array.isArray(question.awardedTeamIds)) {
+          question.awardedTeamIds.forEach((teamId) => {
+            const team = draft.teams.find((entry) => entry.id === teamId);
+            if (team) {
+              const delta = getQuestionAwardedDelta(question, team, categoryIndex);
+              team.boost = Math.max(0, numberOrZero(team.boost) - delta);
+            }
+          });
+        }
+        question.answered = false;
+        question.awardedTeamIds = [];
+        question.awardedPoints = {};
+      });
+
+      draft.teams.forEach((team) => {
+        team.rounds[categoryIndex] = 0;
+        if (team.doubleTapCategoryIndex === categoryIndex) {
+          team.doubleTapStatus = "ready";
+          team.doubleTapCategoryIndex = null;
+        }
+      });
+
+      if (draft.activeQuestion?.type === "board" && draft.activeQuestion.categoryIndex === categoryIndex) {
+        draft.activeQuestion = null;
+      }
+      return draft;
+    });
+
+    if (modalQuestion?.categoryIndex === categoryIndex) {
+      setModalQuestion(null);
+    }
   }
 
   function applyBoardScore(teamIds, categoryIndex, question) {
@@ -554,6 +501,10 @@ export default function App() {
         return draft;
       }
 
+      if (!draftQuestion.awardedPoints || typeof draftQuestion.awardedPoints !== "object") {
+        draftQuestion.awardedPoints = {};
+      }
+
       const recipients = [];
       nextTeamIds.forEach((teamId) => {
         const team = draft.teams.find((entry) => entry.id === teamId);
@@ -564,6 +515,7 @@ export default function App() {
         if (draftQuestion.kind === "booster") {
           const delta = draftQuestion.points;
           team.boost += delta;
+          draftQuestion.awardedPoints[teamId] = delta;
           recipients.push({ teamId, name: team.name, delta, total: getTeamTotal(team) });
           return;
         }
@@ -572,6 +524,7 @@ export default function App() {
           team.doubleTapStatus === "armed" && team.doubleTapCategoryIndex === categoryIndex ? 2 : 1;
         const delta = draftQuestion.points * multiplier;
         team.rounds[categoryIndex] += delta;
+        draftQuestion.awardedPoints[teamId] = delta;
         recipients.push({ teamId, name: team.name, delta, total: getTeamTotal(team) });
       });
 
@@ -580,29 +533,6 @@ export default function App() {
       }
 
       draftQuestion.awardedTeamIds = [...new Set([...awardedTeamIds, ...nextTeamIds])];
-
-      // Update On Fire status for all teams
-      draft.teams.forEach(team => {
-        // Calculate the total number of categories this team has completely swept
-        const sweptCategoriesCount = draft.categories.filter(category => 
-          category.questions && 
-          category.questions.length > 0 && 
-          category.questions.every(q => Array.isArray(q.awardedTeamIds) && q.awardedTeamIds.includes(team.id))
-        ).length;
-
-        if (!nextTeamIds.includes(team.id)) {
-          // If the team missed this question (did not get points), they lose their fire status
-          team.onFire = false;
-        } else {
-          // If they got it right, check if they swept a brand new category
-          if (sweptCategoriesCount > (team.sweptCount || 0)) {
-            team.onFire = true;
-          }
-        }
-        
-        // Always update their swept count so we know when they sweep a new one
-        team.sweptCount = sweptCategoriesCount;
-      });
 
       draft.awardMoment = {
         id: crypto.randomUUID(),
@@ -623,7 +553,6 @@ export default function App() {
   }
 
   function setActiveFinalQuestion(questionIndex) {
-    audioEngine.play('swoosh');
     updateState((draft) => {
       draft.activeQuestion = { type: "final", questionIndex, revealAnswer: false, showTeams: false, fullscreenImage: false, mediaPlayTrigger: 0, timerRestartKey: 0, selectedTeamIds: [] };
       draft.displayView = "board";
@@ -633,7 +562,6 @@ export default function App() {
   }
 
   function setRevealAnswer(revealAnswer) {
-    if (revealAnswer) audioEngine.play('ding');
     updateState((draft) => {
       if (!draft.activeQuestion) {
         return draft;
@@ -787,18 +715,6 @@ export default function App() {
     });
   }
 
-  function showEndGameOnDisplay() {
-    const controls = (displayWindowRef.current || window.__triviaDisplayWindow)?.__triviaDisplayControls;
-    controls?.playEndGameMusic?.();
-
-    updateState((draft) => {
-      draft.activeQuestion = null;
-      draft.displayView = "endGame";
-      draft.openingMusicPlaying = false;
-      return draft;
-    });
-  }
-
   function showPostGameRecapOnDisplay() {
     updateState((draft) => {
       draft.activeQuestion = null;
@@ -841,136 +757,6 @@ export default function App() {
     });
   }
 
-  function openDisplayScreen() {
-    displayWindowRef.current = openOrGetDisplayWindow();
-  }
-
-  async function magicDisplayLaunch() {
-    try {
-      if ('getScreenDetails' in window) {
-        const screenDetails = await window.getScreenDetails();
-        // Find the first external screen, or default to the current screen if none attached
-        const externalScreen = screenDetails.screens.find((s) => s !== screenDetails.currentScreen) || screenDetails.currentScreen;
-        
-        const features = [
-          `left=${externalScreen.availLeft}`,
-          `top=${externalScreen.availTop}`,
-          `width=${externalScreen.availWidth}`,
-          `height=${externalScreen.availHeight}`,
-          `popup=1`,
-          `fullscreen=1`,
-        ].join(',');
-
-        const win = window.open(getDisplayUrl(), "trivia-display", features);
-        displayWindowRef.current = win;
-      } else {
-        alert("Your browser doesn't support the Multi-Screen Window Placement API. Falling back to normal open.");
-        openDisplayScreen();
-      }
-    } catch (err) {
-      console.error("Magic launch failed:", err);
-      openDisplayScreen();
-    }
-  }
-
-  function getDisplayUrl() {
-    const url = new URL(window.location.href);
-    url.searchParams.set(SCREEN_PARAM, "display");
-    return url.toString();
-  }
-
-  function openOrGetDisplayWindow() {
-    const knownWindow = displayWindowRef.current || window.__triviaDisplayWindow;
-    if (knownWindow && !knownWindow.closed) {
-      displayWindowRef.current = knownWindow;
-      return knownWindow;
-    }
-
-    displayWindowRef.current = window.open(getDisplayUrl(), "trivia-display");
-    return displayWindowRef.current;
-  }
-
-  async function toggleDisplayFullscreen() {
-    const displayWindow = openOrGetDisplayWindow();
-    
-    // Attempt synchronously first to preserve the user gesture required for Fullscreen API
-    if (displayWindow && displayWindow.__triviaDisplayControls) {
-      const succeeded = await displayWindow.__triviaDisplayControls.toggleFullscreen();
-      if (!succeeded) {
-        window.alert("The browser blocked fullscreen. Please click the button again.");
-      }
-      return;
-    }
-
-    // Fallback (this usually loses the user gesture, causing it to be blocked)
-    const controls = await waitForDisplayControls(displayWindow);
-    if (!controls) {
-      window.alert("The display screen is still loading. Try Display Fullscreen again in a moment.");
-      return;
-    }
-
-    const succeeded = await controls.toggleFullscreen();
-    if (!succeeded) {
-      window.alert("The browser blocked fullscreen because the window was still loading. Click Display Fullscreen again now that it is open.");
-    }
-  }
-
-  function waitForDisplayControls(displayWindow) {
-    return new Promise((resolve) => {
-      let attempts = 0;
-
-      function checkControls() {
-        const controls = displayWindow?.__triviaDisplayControls;
-        if (controls) {
-          resolve(controls);
-          return;
-        }
-        attempts += 1;
-        if (attempts >= 10) {
-          resolve(null);
-          return;
-        }
-        window.setTimeout(checkControls, 100);
-      }
-
-      checkControls();
-    });
-  }
-
-  function setOpeningMusicPlaying(isPlaying) {
-    const controls = (displayWindowRef.current || window.__triviaDisplayWindow)?.__triviaDisplayControls;
-    if (isPlaying) {
-      controls?.playOpeningMusic?.();
-    } else {
-      controls?.pauseOpeningMusic?.();
-    }
-
-    updateState((draft) => {
-      draft.openingMusicPlaying = isPlaying;
-      return draft;
-    });
-  }
-
-  function startOpeningGame() {
-    displayWindowRef.current?.__triviaDisplayControls?.pauseOpeningMusic?.();
-    updateState((draft) => {
-      draft.hasStartedGame = true;
-      draft.openingMusicPlaying = false;
-      draft.activeQuestion = null;
-      draft.displayView = "board";
-      return draft;
-    });
-  }
-
-  function showOpeningScreen() {
-    updateState((draft) => {
-      draft.hasStartedGame = false;
-      draft.activeQuestion = null;
-      draft.displayView = "board";
-      return draft;
-    });
-  }
-
   if (isPlayerScreen) {
     return (
       <ErrorBoundary>
@@ -990,7 +776,6 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <BackgroundEffects />
       {showHostQR && (
         <div className="modal-backdrop" onClick={() => setShowHostQR(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ background: 'transparent', boxShadow: 'none' }}>
@@ -1000,48 +785,114 @@ export default function App() {
         </div>
       )}
       <div className="shell">
-        <header className="hero">
-          <div>
-            <p className="eyebrow">TNT Trivia Game Control Room</p>
-            <h1>TNT Control Program</h1>
+        <header className="hero studio-header">
+          <div className="hero-top-row">
+            <div className="hero-brand">
+              <div>
+                <p className="eyebrow">TNT Trivia Game Control Room</p>
+                <h1>TNT Control Program</h1>
+              </div>
+              <div className="hero-status-badges">
+                <span className="status-badge">
+                  {!state.hasStartedGame
+                    ? "🎬 Opening Screen"
+                    : currentCategoryIndex !== null
+                      ? `Round ${currentCategoryIndex + 1} of 6`
+                      : "All Rounds Complete"}
+                </span>
+                <span className={`status-badge${connectionCount > 0 ? " live" : ""}`}>
+                  {connectionCount > 0 ? `🟢 ${connectionCount} Connected` : "⚪ Remote Ready"}
+                </span>
+              </div>
+            </div>
+
+            <nav className="hero-nav-tabs" aria-label="Control views">
+              <button type="button" className={`nav-tab-btn${adminView === "board" ? " active" : ""}`} onClick={() => setAdminView("board")}>
+                📋 Board
+              </button>
+              <button type="button" className={`nav-tab-btn${adminView === "scoreboard" ? " active" : ""}`} onClick={() => setAdminView("scoreboard")}>
+                🏆 Scoreboard ({state.teams.length})
+              </button>
+              <button type="button" className={`nav-tab-btn${adminView === "final" ? " active" : ""}`} onClick={() => setAdminView("final")}>
+                🔥 Final Round
+              </button>
+              <button type="button" className={`nav-tab-btn${adminView === "settings" ? " active" : ""}`} onClick={() => setAdminView("settings")}>
+                ⚙️ Settings
+              </button>
+            </nav>
+
+            <div className="hero-quick-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={handleUndo}
+                disabled={undoCount === 0}
+                title="Undo last action (Ctrl+Z)"
+              >
+                ↩ Undo {undoCount > 0 ? `(${undoCount})` : ""}
+              </button>
+              <button type="button" className="primary-button" onClick={magicDisplayLaunch}>
+                🚀 Launch Display
+              </button>
+              <button type="button" className="secondary-button" onClick={toggleDisplayFullscreen}>
+                ⛶ Fullscreen
+              </button>
+            </div>
           </div>
-          <div className="hero-actions">
-            <button className="primary-button" onClick={magicDisplayLaunch}>Magic Launch Display</button>
-            <button className="secondary-button" onClick={() => {
-              const url = new URL(window.location.href);
-              url.searchParams.set('screen', 'display');
-              url.searchParams.set('room', roomId);
-              navigator.clipboard.writeText(url.toString());
-              alert(`Copied Remote Display URL: ${url.toString()}`);
-            }}>Copy Display Link</button>
-            <button className="secondary-button" onClick={() => {
-              const url = new URL(window.location.href);
-              url.searchParams.set('screen', 'player');
-              url.searchParams.set('room', roomId);
-              navigator.clipboard.writeText(url.toString());
-              alert(`Copied Player Connect URL: ${url.toString()}`);
-            }}>Copy Player Link</button>
-            <button className="secondary-button" onClick={() => setShowHostQR(true)}>Show Player QR</button>
-            <span className="muted" style={{ padding: '0 8px', fontSize: '0.9em' }}>
-              {connectionCount > 0 ? `🟢 ${connectionCount} Connected` : '⚪ Remote Ready'}
-            </span>
-            <div style={{ flexBasis: '100%', height: 0 }}></div>
-            <button className="secondary-button" onClick={toggleDisplayFullscreen}>Display Fullscreen</button>
-            <button className="secondary-button" onClick={() => setOpeningMusicPlaying(!state.openingMusicPlaying)}>
-              {state.openingMusicPlaying ? "Pause Open Music" : "Start Open Music"}
-            </button>
-            <button className="primary-button" onClick={startOpeningGame}>Start Game</button>
-            <button className="ghost-button" onClick={showOpeningScreen}>Opening Screen</button>
-            <button className={adminView === "board" ? "primary-button" : "ghost-button"} onClick={() => setAdminView("board")}>Board</button>
-            <button className={adminView === "scoreboard" ? "primary-button" : "ghost-button"} onClick={() => setAdminView("scoreboard")}>Scoreboard</button>
-            <button className={adminView === "final" ? "primary-button" : "ghost-button"} onClick={() => setAdminView("final")}>Final Round</button>
-            <button className={adminView === "settings" ? "primary-button" : "ghost-button"} onClick={() => setAdminView("settings")}>Settings</button>
-            <button className="ghost-button" onClick={() => setShowAudioSetup(true)}>Audio Setup</button>
-            <button className="ghost-button" onClick={startGameOver}>Start Game Over</button>
-            <button className="ghost-button" onClick={resetGame}>Reset Game</button>
-            <button className="secondary-button" onClick={exportGame}>Export Game JSON</button>
-            <label className="secondary-button file-label" htmlFor="importFile">Import Game JSON</label>
-            <input id="importFile" type="file" accept=".json,application/json" hidden onChange={importGame} />
+
+          <div className="hero-utility-bar">
+            <div className="utility-group">
+              <button type="button" className="tiny-button" onClick={() => setOpeningMusicPlaying(!state.openingMusicPlaying)}>
+                {state.openingMusicPlaying ? "⏸ Pause Intro Music" : "▶ Intro Music"}
+              </button>
+              {!state.hasStartedGame ? (
+                <button type="button" className="primary-button utility-pill" onClick={startOpeningGame}>
+                  🎬 Start Game
+                </button>
+              ) : (
+                <button type="button" className="tiny-button" onClick={showOpeningScreen}>
+                  🎬 Opening Screen
+                </button>
+              )}
+              <button type="button" className="tiny-button" onClick={() => setShowAudioSetup(true)}>
+                🔊 Audio Setup
+              </button>
+              <button type="button" className="tiny-button" onClick={() => setShowHotkeyGuide(true)}>
+                ⌨️ Hotkeys (?)
+              </button>
+            </div>
+
+            <div className="utility-group">
+              <button type="button" className="tiny-button" onClick={() => setShowHostQR(true)}>
+                📱 Player QR
+              </button>
+              <button type="button" className="tiny-button" onClick={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.set('screen', 'player');
+                url.searchParams.set('room', roomId);
+                navigator.clipboard.writeText(url.toString());
+                alert(`Copied Player Connect URL: ${url.toString()}`);
+              }}>
+                🔗 Copy Player Link
+              </button>
+              <button type="button" className="tiny-button" onClick={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.set('screen', 'display');
+                url.searchParams.set('room', roomId);
+                navigator.clipboard.writeText(url.toString());
+                alert(`Copied Remote Display URL: ${url.toString()}`);
+              }}>
+                🖥️ Copy Display Link
+              </button>
+            </div>
+
+            <div className="utility-group">
+              <button type="button" className="tiny-button" onClick={exportGame}>📤 Export JSON</button>
+              <label className="tiny-button file-label" htmlFor="importFile">📥 Import JSON</label>
+              <input id="importFile" type="file" accept=".json,application/json" hidden onChange={importGame} />
+              <button type="button" className="tiny-button" onClick={startGameOver}>🔄 Start Over</button>
+              <button type="button" className="tiny-button danger-outline-button" onClick={resetGame}>🗑️ Reset All</button>
+            </div>
           </div>
         </header>
 
@@ -1085,6 +936,8 @@ export default function App() {
                 importQuestionMediaFiles={importQuestionMediaFiles}
                 showDisplayCategory={showDisplayCategory}
                 openQuestionModal={openQuestionModal}
+                resetCategory={resetCategory}
+                resetQuestion={resetQuestion}
               />
             )
           ) : adminView === "scoreboard" ? (
@@ -1246,7 +1099,7 @@ export default function App() {
                     <DoubleTapCell
                       team={team}
                       currentCategoryIndex={currentCategoryIndex}
-                      onToggle={() => updateTeamDoubleTap(setState, team.id, currentCategoryIndex)}
+                      onToggle={() => updateTeamDoubleTap(updateState, team.id, currentCategoryIndex)}
                     />
                   </div>
                 ))}
@@ -1264,6 +1117,8 @@ export default function App() {
             closeModal={closeQuestionModal}
             updateState={updateState}
             applyBoardScore={applyBoardScore}
+            resetQuestion={resetQuestion}
+            revokeQuestionTeamScore={revokeQuestionTeamScore}
             setRevealAnswer={setRevealAnswer}
             setShowTeams={setShowTeams}
             setFullscreenImage={setFullscreenImage}
