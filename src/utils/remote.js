@@ -113,7 +113,7 @@ export function useRemoteHost(state, onMessage, enabled = true) {
       conn.on('open', () => {
         if (!hostConnections.includes(conn)) hostConnections.push(conn);
         setConnections([...hostConnections]);
-        conn.send(JSON.stringify(state));
+        conn.send(JSON.stringify({ ...stateRef.current, _hostNow: Date.now() }));
       });
 
       conn.on('data', (data) => {
@@ -150,7 +150,7 @@ export function useRemoteHost(state, onMessage, enabled = true) {
   useEffect(() => {
     if (hostConnections.length > 0) {
       const timeoutId = window.setTimeout(() => {
-        const stateStr = JSON.stringify(state);
+        const stateStr = JSON.stringify({ ...state, _hostNow: Date.now() });
         hostConnections.forEach(conn => {
           if (conn.open) conn.send(stateStr);
         });
@@ -192,6 +192,26 @@ export function useRemoteHost(state, onMessage, enabled = true) {
 // useRemoteClient  –  player / audience side
 // ---------------------------------------------------------------------------
 
+function applyRemotePayload(raw, setRemoteState) {
+  if (!raw) return;
+  if (raw.type === 'AUDIO_PLAY') {
+    window.dispatchEvent(new CustomEvent('remote-audio-play', { detail: raw }));
+    return;
+  }
+  const payload = raw.type === 'STATE_UPDATE' ? raw.state : raw;
+  if (!payload || typeof payload !== 'object') return;
+  const hostNow = typeof payload._hostNow === 'number' && Number.isFinite(payload._hostNow)
+    ? payload._hostNow
+    : typeof raw._hostNow === 'number' && Number.isFinite(raw._hostNow)
+      ? raw._hostNow
+      : null;
+  if (hostNow !== null) {
+    setRemoteState({ ...payload, _clockOffset: Date.now() - hostNow });
+  } else {
+    setRemoteState(payload);
+  }
+}
+
 export function useRemoteClient(targetRoomId) {
   const [remoteState, setRemoteState] = useState(null);
   const [status, setStatus] = useState('connecting');
@@ -222,13 +242,7 @@ export function useRemoteClient(targetRoomId) {
           if (destroyed || peerConnectedRef.current) return; // stop if PeerJS took over
           const state = await relayPollState(targetRoomId);
           if (state && !destroyed && !peerConnectedRef.current) {
-            if (state.type === 'AUDIO_PLAY') {
-              window.dispatchEvent(new CustomEvent('remote-audio-play', { detail: state }));
-            } else if (state.type === 'STATE_UPDATE') {
-              setRemoteState(state.state);
-            } else {
-              setRemoteState(state);
-            }
+            applyRemotePayload(state, setRemoteState);
           }
         };
 
@@ -264,13 +278,7 @@ export function useRemoteClient(targetRoomId) {
       conn.on('data', (data) => {
         try {
           const parsed = typeof data === 'string' ? JSON.parse(data) : data;
-          if (parsed && parsed.type === 'AUDIO_PLAY') {
-            window.dispatchEvent(new CustomEvent('remote-audio-play', { detail: parsed }));
-          } else if (parsed && parsed.type === 'STATE_UPDATE') {
-            setRemoteState(parsed.state);
-          } else {
-            setRemoteState(parsed);
-          }
+          applyRemotePayload(parsed, setRemoteState);
         } catch (e) {
           console.error("Failed to parse remote state", e);
         }
@@ -329,4 +337,7 @@ export function usePlayerConnection(targetRoomId) {
     if (!sent && targetRoomId) {
       relaySendMessage(targetRoomId, msg);
     }
-  }, [targetRoomId,
+  }, [targetRoomId, connRef]);
+
+  return { remoteState, status, sendMessage };
+}
