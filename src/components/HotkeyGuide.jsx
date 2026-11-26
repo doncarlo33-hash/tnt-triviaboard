@@ -35,6 +35,18 @@ export default function HotkeyGuide({ onClose }) {
             <span>Show Leaderboard on display</span>
           </div>
           <div className="runner-up-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <strong>1 / 2 / 3</strong>
+            <span>Switch active stage (Question / Answer / Teams)</span>
+          </div>
+          <div className="runner-up-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <strong>P</strong>
+            <span>Pause / Resume question timer</span>
+          </div>
+          <div className="runner-up-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <strong>K</strong>
+            <span>Lock / Unlock phone answers</span>
+          </div>
+          <div className="runner-up-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
             <strong>Escape</strong>
             <span>Close active question</span>
           </div>

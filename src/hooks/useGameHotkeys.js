@@ -8,6 +8,8 @@ export function useGameHotkeys({
   closeQuestionModal,
   setRevealAnswer,
   restartQuestionTimer,
+  toggleQuestionTimer,
+  toggleAnswersLocked,
   showBoardOnDisplay,
   showLeaderboardOnDisplay,
   setRoundStage,
@@ -42,6 +44,20 @@ export function useGameHotkeys({
         case 'R':
           if (activeQuestion) restartQuestionTimer();
           break;
+        case 'p':
+        case 'P':
+          if (activeQuestion && toggleQuestionTimer) {
+            event.preventDefault();
+            toggleQuestionTimer();
+          }
+          break;
+        case 'k':
+        case 'K':
+          if (activeQuestion && toggleAnswersLocked) {
+            event.preventDefault();
+            toggleAnswersLocked();
+          }
+          break;
         case 'b':
         case 'B':
           showBoardOnDisplay();
@@ -74,6 +90,8 @@ export function useGameHotkeys({
     closeQuestionModal,
     setRevealAnswer,
     restartQuestionTimer,
+    toggleQuestionTimer,
+    toggleAnswersLocked,
     showBoardOnDisplay,
     showLeaderboardOnDisplay,
     setRoundStage,

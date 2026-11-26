@@ -14,11 +14,14 @@ export function useDisplaySync({
   displayWindowRef,
   currentCategoryIndex,
 }) {
+  const isHostScreen = !isDisplayScreen && !isPlayerScreen;
   const lastBroadcastTimeRef = useRef(0);
   const lastRawStateRef = useRef(null);
+  const channelRef = useRef(null);
 
-  // Persist game state to localStorage (debounced)
+  // Persist game state to localStorage (Admin / Host only, debounced)
   useEffect(() => {
+    if (!isHostScreen) return undefined;
     const timeoutId = window.setTimeout(() => {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -28,85 +31,94 @@ export function useDisplaySync({
       }
     }, 300);
     return () => window.clearTimeout(timeoutId);
-  }, [state]);
+  }, [state, isHostScreen]);
 
   // Persist roomId to localStorage so the display screen can pick it up immediately
   useEffect(() => {
-    if (roomId && !isDisplayScreen && !isPlayerScreen) {
+    if (roomId && isHostScreen) {
       window.localStorage.setItem('trivia_active_room_id', roomId);
     }
-  }, [roomId, isDisplayScreen, isPlayerScreen]);
+  }, [roomId, isHostScreen]);
 
-  // Fast cross-tab sync for display window using BroadcastChannel
+  // Keep a single persistent BroadcastChannel open for the lifetime of the screen
   useEffect(() => {
+    if (isPlayerScreen) return undefined;
+
     const channel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined'
       ? new BroadcastChannel('trivia-state-sync')
       : null;
+    channelRef.current = channel;
 
-    if (isDisplayScreen) {
-      if (channel) {
-        channel.onmessage = (event) => {
-          if (event.data?.type === 'STATE_UPDATE') {
-            lastBroadcastTimeRef.current = Date.now();
-            setState(event.data.state);
-            if (event.data.roomId) {
-              setBroadcastRoomId(event.data.roomId);
-            }
-          }
-        };
-      }
-
-      // Fallback polling for initial load or unsupported browsers
-      const interval = setInterval(() => {
-        if (Date.now() - lastBroadcastTimeRef.current < 2000) {
-          return;
-        }
-        try {
-          const rawState = window.localStorage.getItem(STORAGE_KEY);
-          if (rawState && rawState !== lastRawStateRef.current) {
-            lastRawStateRef.current = rawState;
-            const parsed = JSON.parse(rawState);
-            setState(normalizeState(parsed));
-          }
-          const rawSettings = window.localStorage.getItem('trivia-scoreboard-settings');
-          if (rawSettings) {
-            const { theme: storedTheme } = JSON.parse(rawSettings);
-            if (storedTheme) applyThemeToBody(storedTheme);
-          }
-          const storedRoomId = window.localStorage.getItem('trivia_active_room_id');
-          if (storedRoomId) {
-            setBroadcastRoomId((prev) => (storedRoomId !== prev ? storedRoomId : prev));
-          }
-        } catch (e) {}
-      }, 1000);
-
+    if (!isDisplayScreen) {
       return () => {
         if (channel) channel.close();
-        clearInterval(interval);
-      };
-    } else {
-      if (channel) {
-        channel.postMessage({ type: 'STATE_UPDATE', state, roomId });
-      }
-      return () => {
-        if (channel) channel.close();
+        channelRef.current = null;
       };
     }
-  }, [isDisplayScreen, state, roomId, setState, setBroadcastRoomId]);
+
+    if (channel) {
+      channel.onmessage = (event) => {
+        if (event.data?.type === 'STATE_UPDATE') {
+          lastBroadcastTimeRef.current = Date.now();
+          setState(event.data.state);
+          if (event.data.roomId) {
+            setBroadcastRoomId(event.data.roomId);
+          }
+        }
+      };
+    }
+
+    // Fallback polling for initial load or browsers without BroadcastChannel
+    const interval = window.setInterval(() => {
+      if (Date.now() - lastBroadcastTimeRef.current < 2000) {
+        return;
+      }
+      try {
+        const rawState = window.localStorage.getItem(STORAGE_KEY);
+        if (rawState && rawState !== lastRawStateRef.current) {
+          lastRawStateRef.current = rawState;
+          const parsed = JSON.parse(rawState);
+          setState(normalizeState(parsed));
+        }
+        const rawSettings = window.localStorage.getItem('trivia-scoreboard-settings');
+        if (rawSettings) {
+          const { theme: storedTheme } = JSON.parse(rawSettings);
+          if (storedTheme) applyThemeToBody(storedTheme);
+        }
+        const storedRoomId = window.localStorage.getItem('trivia_active_room_id');
+        if (storedRoomId) {
+          setBroadcastRoomId((prev) => (storedRoomId !== prev ? storedRoomId : prev));
+        }
+      } catch (e) {}
+    }, 1000);
+
+    return () => {
+      if (channel) channel.close();
+      channelRef.current = null;
+      window.clearInterval(interval);
+    };
+  }, [isDisplayScreen, isPlayerScreen, setState, setBroadcastRoomId]);
+
+  // Admin screen pushes state updates through the persistent BroadcastChannel
+  useEffect(() => {
+    if (!isHostScreen) return;
+    channelRef.current?.postMessage({ type: 'STATE_UPDATE', state, roomId });
+  }, [isHostScreen, state, roomId]);
 
   // Apply theme class to body whenever settings change, and push to display window
   useEffect(() => {
+    if (isPlayerScreen) return;
     applyThemeToBody(theme);
 
     const displayWindow = displayWindowRef.current || window.__triviaDisplayWindow;
     if (displayWindow && !displayWindow.closed && displayWindow.__triviaDisplayControls?.setTheme) {
       displayWindow.__triviaDisplayControls.setTheme(theme);
     }
-  }, [theme, displayWindowRef]);
+  }, [theme, displayWindowRef, isPlayerScreen]);
 
-  // Auto-clear awardMoment overlay after duration
+  // Auto-clear awardMoment overlay after duration (Host only)
   useEffect(() => {
-    if (!state.awardMoment) {
+    if (!isHostScreen || !state.awardMoment) {
       return undefined;
     }
 
@@ -123,11 +135,11 @@ export function useDisplaySync({
     }, AWARD_MOMENT_DURATION_MS);
 
     return () => window.clearTimeout(timeoutId);
-  }, [state.awardMoment?.id, setState]);
+  }, [isHostScreen, state.awardMoment?.id, setState]);
 
-  // Auto-transition armed Double Tap to "used" once its category completes
+  // Auto-transition armed Double Tap to "used" once its category completes (Host only)
   useEffect(() => {
-    if (currentCategoryIndex === null) {
+    if (!isHostScreen || currentCategoryIndex === null) {
       return;
     }
     setState((current) => {
@@ -145,6 +157,5 @@ export function useDisplaySync({
       });
       return changed ? draft : current;
     });
-  }, [currentCategoryIndex, setState]);
+  }, [isHostScreen, currentCategoryIndex, setState]);
 }
-

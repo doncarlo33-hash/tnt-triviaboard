@@ -1,11 +1,34 @@
 import { useState, useEffect } from 'react';
-import { LabeledInput, LabeledTextarea } from './FormControls.jsx';
+import { LabeledInput, LabeledTextarea, MediaUploadField } from './FormControls.jsx';
 import { QuestionTimer } from './QuestionCard.jsx';
 import RoundController from './RoundController.jsx';
 import { useSettings } from '../settingsStore.js';
-import { verifyTriviaAnswersBatch } from '../utils/ai.js';
+import { verifyTriviaAnswer, verifyTriviaAnswersBatch, rewriteSingleQuestion, factCheckTriviaQuestions } from '../utils/ai.js';
+import { loadAiStudioDataAsync, sampleStyleExamples, getAvoidAnswersList } from '../utils/aiStudioStore.js';
 
-export default function QuestionModal({ state, modalQuestion, closeModal, updateState, applyBoardScore, resetQuestion, revokeQuestionTeamScore, setRevealAnswer, setShowTeams, setFullscreenImage, playActiveQuestionMedia, setAwardSelectedTeamIds, setRoundStage, restartQuestionTimer, showLeaderboardOnDisplay, showBoardOnDisplay }) {
+export default function QuestionModal({
+  state,
+  modalQuestion,
+  closeModal,
+  updateState,
+  applyBoardScore,
+  resetQuestion,
+  revokeQuestionTeamScore,
+  setRevealAnswer,
+  setShowTeams,
+  setFullscreenImage,
+  playActiveQuestionMedia,
+  setAwardSelectedTeamIds,
+  setRoundStage,
+  restartQuestionTimer,
+  toggleQuestionTimer,
+  addQuestionTimerSeconds,
+  toggleAnswersLocked,
+  openNextUnaskedQuestion,
+  hasNextUnasked,
+  showLeaderboardOnDisplay,
+  showBoardOnDisplay,
+}) {
   const { categoryIndex, questionIndex } = modalQuestion;
   const category = state.categories[categoryIndex];
   const question = category.questions[questionIndex];
@@ -13,6 +36,8 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
   const isAnswerVisible = Boolean(state.activeQuestion?.revealAnswer);
   const areTeamsVisible = Boolean(state.activeQuestion?.showTeams);
   const isImageFullscreen = Boolean(state.activeQuestion?.fullscreenImage);
+  const isTimerRunning = state.activeQuestion?.timerRunning !== false;
+  const areAnswersLocked = Boolean(state.activeQuestion?.answersLocked);
   const hasQuestionProgress = Boolean(question.answered || (Array.isArray(question.awardedTeamIds) && question.awardedTeamIds.length > 0));
 
   return (
@@ -39,7 +64,7 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
           )}
         </div>
         <div className="question-modal-body">
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '14px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <LabeledTextarea
                 label="Prompt"
@@ -57,13 +82,103 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
                   return draft;
                 }, { coalesceKey: `q-ans-${categoryIndex}-${questionIndex}` })}
               />
+              <LabeledTextarea
+                label="Host Notes (Private — never shown on display)"
+                value={question.notes || ""}
+                onChange={(value) => updateState((draft) => {
+                  draft.categories[categoryIndex].questions[questionIndex].notes = value;
+                  return draft;
+                }, { coalesceKey: `q-notes-${categoryIndex}-${questionIndex}` })}
+              />
+              <InlineAiAuthorBar
+                state={state}
+                category={category}
+                question={question}
+                categoryIndex={categoryIndex}
+                questionIndex={questionIndex}
+                updateState={updateState}
+              />
+              <div className="final-team-card">
+                <strong style={{ display: 'block', marginBottom: '10px' }}>Question Media</strong>
+                <div className="media-upload-grid" style={{ display: 'grid', gap: '10px' }}>
+                  <div className="modal-media-field">
+                    <MediaUploadField
+                      label="Image"
+                      accept="image/*"
+                      currentValue={question.imageUrl}
+                      onChange={(mediaRef) => updateState((draft) => {
+                        draft.categories[categoryIndex].questions[questionIndex].imageUrl = mediaRef;
+                        return draft;
+                      })}
+                    />
+                    {question.imageUrl && (
+                      <button
+                        type="button"
+                        className="tiny-button danger-outline-button"
+                        onClick={() => updateState((draft) => {
+                          draft.categories[categoryIndex].questions[questionIndex].imageUrl = "";
+                          return draft;
+                        })}
+                      >
+                        Clear Image
+                      </button>
+                    )}
+                  </div>
+                  <div className="modal-media-field">
+                    <MediaUploadField
+                      label="Audio"
+                      accept="audio/*"
+                      currentValue={question.audioUrl}
+                      onChange={(mediaRef) => updateState((draft) => {
+                        draft.categories[categoryIndex].questions[questionIndex].audioUrl = mediaRef;
+                        return draft;
+                      })}
+                    />
+                    {question.audioUrl && (
+                      <button
+                        type="button"
+                        className="tiny-button danger-outline-button"
+                        onClick={() => updateState((draft) => {
+                          draft.categories[categoryIndex].questions[questionIndex].audioUrl = "";
+                          return draft;
+                        })}
+                      >
+                        Clear Audio
+                      </button>
+                    )}
+                  </div>
+                  <div className="modal-media-field">
+                    <MediaUploadField
+                      label="Video"
+                      accept="video/*"
+                      currentValue={question.videoUrl}
+                      onChange={(mediaRef) => updateState((draft) => {
+                        draft.categories[categoryIndex].questions[questionIndex].videoUrl = mediaRef;
+                        return draft;
+                      })}
+                    />
+                    {question.videoUrl && (
+                      <button
+                        type="button"
+                        className="tiny-button danger-outline-button"
+                        onClick={() => updateState((draft) => {
+                          draft.categories[categoryIndex].questions[questionIndex].videoUrl = "";
+                          return draft;
+                        })}
+                      >
+                        Clear Video
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
               <AIVerificationPanel question={question} />
             </div>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div className="final-team-card">
                 <strong>Display Controls</strong>
-                {!isAnswerVisible && <QuestionTimer timerKey={`${question.id}-${state.activeQuestion?.timerRestartKey ?? 0}`} />}
+                {!isAnswerVisible && <QuestionTimer timerState={state.activeQuestion} playTick={false} />}
                 <p className="helper-text">Control what appears on the audience question screen.</p>
                 <RoundController
                   activeQuestion={{
@@ -71,9 +186,14 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
                     question,
                     revealAnswer: isAnswerVisible,
                     showTeams: areTeamsVisible,
+                    timerRunning: isTimerRunning,
+                    answersLocked: areAnswersLocked,
                   }}
                   setRoundStage={setRoundStage}
                   restartQuestionTimer={restartQuestionTimer}
+                  toggleQuestionTimer={toggleQuestionTimer}
+                  addQuestionTimerSeconds={addQuestionTimerSeconds}
+                  toggleAnswersLocked={toggleAnswersLocked}
                   playActiveQuestionMedia={playActiveQuestionMedia}
                   showLeaderboardOnDisplay={showLeaderboardOnDisplay}
                   showBoardOnDisplay={showBoardOnDisplay}
@@ -85,6 +205,25 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
                   <button type="button" className="secondary-button" onClick={() => setShowTeams(!areTeamsVisible)}>
                     {areTeamsVisible ? "Hide Teams" : "Show Teams"}
                   </button>
+                  {toggleQuestionTimer && (
+                    <button type="button" className="secondary-button" onClick={toggleQuestionTimer}>
+                      {isTimerRunning ? "Pause Timer" : "Start Timer"}
+                    </button>
+                  )}
+                  {addQuestionTimerSeconds && (
+                    <button type="button" className="secondary-button" onClick={() => addQuestionTimerSeconds(15)}>
+                      +15s
+                    </button>
+                  )}
+                  {toggleAnswersLocked && (
+                    <button
+                      type="button"
+                      className={areAnswersLocked ? "primary-button locked-btn" : "secondary-button"}
+                      onClick={toggleAnswersLocked}
+                    >
+                      {areAnswersLocked ? "🔓 Unlock Answers" : "🔒 Lock Answers"}
+                    </button>
+                  )}
                   {question.imageUrl && (
                     <button type="button" className="secondary-button" onClick={() => setFullscreenImage(!isImageFullscreen)}>
                       {isImageFullscreen ? "Close Image Fullscreen" : "Show Image Fullscreen"}
@@ -111,6 +250,8 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
             onRevoke={(teamId) => revokeQuestionTeamScore(categoryIndex, questionIndex, teamId)}
             onSelectionChange={setAwardSelectedTeamIds}
             onClose={closeModal}
+            onNextUnasked={openNextUnaskedQuestion ? () => openNextUnaskedQuestion(categoryIndex, questionIndex) : null}
+            hasNextUnasked={hasNextUnasked}
           />
 
         </div>
@@ -119,14 +260,19 @@ export default function QuestionModal({ state, modalQuestion, closeModal, update
   );
 }
 
-export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, submittedAnswers = {}, onApply, onRevoke, onSelectionChange, onClose }) {
+export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, submittedAnswers = {}, onApply, onRevoke, onSelectionChange, onClose, onNextUnasked, hasNextUnasked }) {
   const { settings } = useSettings();
   const [selectedTeamIds, setSelectedTeamIds] = useState([]);
   const [isAutoGrading, setIsAutoGrading] = useState(false);
+  const [aiReasons, setAiReasons] = useState({});
   const awardedTeamIds = Array.isArray(question.awardedTeamIds) ? question.awardedTeamIds : [];
   const selectedAwardableTeamIds = selectedTeamIds.filter((teamId) => !awardedTeamIds.includes(teamId));
 
   const teamIdsString = teams.map(t => t.id).sort().join(',');
+
+  useEffect(() => {
+    setAiReasons({});
+  }, [question.id]);
 
   useEffect(() => {
     const nextTeamIds = selectedTeamIds.filter((teamId) => teams.some((team) => team.id === teamId));
@@ -178,6 +324,14 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
     try {
       const results = await verifyTriviaAnswersBatch(settings.aiApiKey, question.text, question.answer, answersToGrade);
 
+      const reasonsMap = {};
+      results.forEach((r) => {
+        if (r && r.id && r.reason) {
+          reasonsMap[r.id] = { isCorrect: Boolean(r.isCorrect), reason: r.reason };
+        }
+      });
+      setAiReasons(reasonsMap);
+
       const correctIds = results.filter(r => r.isCorrect).map(r => r.id);
       const newSelectedIds = [...new Set([...selectedTeamIds, ...correctIds])];
       setAwardSelection(newSelectedIds);
@@ -213,7 +367,12 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
             </button>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {hasNextUnasked && onNextUnasked && (
+            <button type="button" className="secondary-button" onClick={onNextUnasked} style={{ padding: '6px 12px', minHeight: '32px', fontSize: '0.85rem' }}>
+              Next Unasked →
+            </button>
+          )}
           {onClose && (
             <button type="button" className="ghost-button" onClick={onClose} style={{ padding: '6px 12px', minHeight: '32px', fontSize: '0.85rem' }}>
               Close
@@ -233,6 +392,7 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
       <div className="team-selector-list" style={{ maxHeight: '65vh', overflowY: 'auto', paddingRight: '8px' }}>
         {teams.map((team) => {
           const isSelected = selectedTeamIds.includes(team.id);
+          const aiVerdict = aiReasons[team.id];
           return (
             <label key={team.id} className={`team-selector-item${isSelected ? " selected" : ""}`}>
               <input
@@ -245,6 +405,11 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
                 {submittedAnswers[team.id] && (
                   <span style={{ fontSize: '0.85rem', color: '#ffea00', marginTop: '2px' }}>
                     "{submittedAnswers[team.id]}"
+                  </span>
+                )}
+                {aiVerdict && (
+                  <span className={`ai-verdict-hint ${aiVerdict.isCorrect ? "correct" : "incorrect"}`}>
+                    {aiVerdict.isCorrect ? "✓" : "✗"} {aiVerdict.reason}
                   </span>
                 )}
               </div>
@@ -286,6 +451,166 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
   );
 }
 
+
+function InlineAiAuthorBar({ state, category, question, categoryIndex, questionIndex, updateState }) {
+  const { settings } = useSettings();
+  const [busyAction, setBusyAction] = useState('');
+  const [factCheck, setFactCheck] = useState(null);
+  const [error, setError] = useState(null);
+  const hasApiKey = Boolean(settings?.aiApiKey?.trim());
+
+  useEffect(() => {
+    setFactCheck(null);
+    setError(null);
+  }, [question.id]);
+
+  async function runRewrite(label, instruction) {
+    if (!hasApiKey) return;
+    setBusyAction(label);
+    setError(null);
+    setFactCheck(null);
+    try {
+      const studioData = await loadAiStudioDataAsync();
+      const examples = sampleStyleExamples(studioData.archive, 16);
+      const avoidAnswers = getAvoidAnswersList(studioData.archive, state, 140);
+      const value = question.kind === 'booster' ? 'BOOST' : question.points;
+
+      const updated = await rewriteSingleQuestion(settings.aiApiKey, {
+        categoryTitle: category.title,
+        value,
+        currentPrompt: question.text,
+        currentAnswer: question.answer,
+        currentNotes: question.notes,
+        instruction,
+        styleProfile: studioData.styleProfile,
+        customInstructions: studioData.customInstructions,
+        examples,
+        avoidAnswers,
+      });
+
+      updateState((draft) => {
+        const target = draft.categories?.[categoryIndex]?.questions?.[questionIndex];
+        if (!target) return draft;
+        if (updated.prompt) target.text = updated.prompt;
+        if (updated.answer) target.answer = updated.answer;
+        if (updated.notes !== undefined) target.notes = updated.notes;
+        return draft;
+      });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyAction('');
+    }
+  }
+
+  async function runFactCheck() {
+    if (!hasApiKey || !question.text?.trim() || !question.answer?.trim()) return;
+    setBusyAction('check');
+    setError(null);
+    try {
+      const results = await factCheckTriviaQuestions(settings.aiApiKey, [
+        {
+          id: question.id,
+          category: category.title,
+          value: question.kind === 'booster' ? 'BOOST' : question.points,
+          prompt: question.text,
+          answer: question.answer,
+        },
+      ]);
+      setFactCheck(results[0] || null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyAction('');
+    }
+  }
+
+  return (
+    <div className="ai-inline-author-bar">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+        <span className="mini-label" style={{ marginBottom: 0 }}>✨ AI Author</span>
+        {!hasApiKey && <span className="double-tag used">Add API Key in Settings</span>}
+      </div>
+      <div className="ai-inline-author-actions">
+        <button
+          type="button"
+          className="tiny-button"
+          disabled={!hasApiKey || Boolean(busyAction)}
+          title={hasApiKey ? 'Generate a fresh clue in your style' : 'Configure Gemini API Key in Settings'}
+          onClick={() => runRewrite('new', 'Write a brand-new, creative trivia question for this category and point value.')}
+        >
+          {busyAction === 'new' ? '⏳...' : '✨ New Clue'}
+        </button>
+        <button
+          type="button"
+          className="tiny-button"
+          disabled={!hasApiKey || Boolean(busyAction)}
+          onClick={() => runRewrite('easier', 'Rewrite or replace this clue so it is easier and more accessible for pub players.')}
+        >
+          {busyAction === 'easier' ? '⏳...' : 'Easier'}
+        </button>
+        <button
+          type="button"
+          className="tiny-button"
+          disabled={!hasApiKey || Boolean(busyAction)}
+          onClick={() => runRewrite('harder', 'Rewrite or replace this clue so it is harder and worthy of a higher point value.')}
+        >
+          {busyAction === 'harder' ? '⏳...' : 'Harder'}
+        </button>
+        <button
+          type="button"
+          className="tiny-button"
+          disabled={!hasApiKey || Boolean(busyAction)}
+          onClick={() => runRewrite('shorter', 'Tighten and shorten this question prompt so it reads fast and punchy aloud.')}
+        >
+          {busyAction === 'shorter' ? '⏳...' : 'Shorter'}
+        </button>
+        <button
+          type="button"
+          className="tiny-button"
+          disabled={!hasApiKey || Boolean(busyAction) || !question.text?.trim() || !question.answer?.trim()}
+          onClick={runFactCheck}
+        >
+          {busyAction === 'check' ? '⏳...' : '🛡️ Fact-Check'}
+        </button>
+      </div>
+
+      {error && (
+        <div className="ai-fact-banner error">
+          <span>{error}</span>
+        </div>
+      )}
+
+      {factCheck && (
+        <div className={`ai-fact-banner ${factCheck.status || 'ok'}`}>
+          <span>
+            {factCheck.status === 'ok'
+              ? '✓ Factually solid and unambiguous.'
+              : `${factCheck.status === 'error' ? '⚠️ Error:' : '🔍 Review:'} ${factCheck.issue}`}
+          </span>
+          {factCheck.status !== 'ok' && (factCheck.suggestedPrompt || factCheck.suggestedAnswer) && (
+            <button
+              type="button"
+              className="tiny-button"
+              onClick={() => {
+                updateState((draft) => {
+                  const target = draft.categories?.[categoryIndex]?.questions?.[questionIndex];
+                  if (!target) return draft;
+                  if (factCheck.suggestedPrompt) target.text = factCheck.suggestedPrompt;
+                  if (factCheck.suggestedAnswer) target.answer = factCheck.suggestedAnswer;
+                  return draft;
+                });
+                setFactCheck({ ...factCheck, status: 'ok', issue: '' });
+              }}
+            >
+              Apply Fix
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function AIVerificationPanel({ question }) {
   const { settings } = useSettings();

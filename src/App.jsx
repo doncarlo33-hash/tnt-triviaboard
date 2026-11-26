@@ -1,12 +1,13 @@
-import { useMemo, useRef, useState, useCallback } from "react";
-import { STORAGE_KEY } from './config.js';
-import { getScreenMode, numberOrZero, getTeamTotal, getClampedFinalWagerPair, parseQuestionRows, getQuestionMediaTarget } from './utils/helpers.js';
-import { createDefaultState, normalizeState, loadState, getCurrentCategoryIndex, getActiveQuestion, getRankedTeams } from './utils/state.js';
+import { lazy, Suspense, useMemo, useRef, useState, useCallback } from "react";
+import { STORAGE_KEY, QUESTION_TIMER_SECONDS } from './config.js';
+import { getScreenMode, numberOrZero, getTeamTotal, getClampedFinalWagerPair, parseQuestionRows, getQuestionMediaTarget, computeRemainingSeconds, updateFinalWager } from './utils/helpers.js';
+import { createDefaultState, normalizeState, loadState, getCurrentCategoryIndex, getActiveQuestion, getRankedTeams, createTeam, createDefaultTieBreaker } from './utils/state.js';
 import { saveMediaFile, inlineGameMediaRefs, storeInlineGameMediaRefs } from './utils/media.js';
 import { audioEngine } from './utils/audio.js';
 import { useRemoteHost } from './utils/remote.js';
-import PlayerScreen from './components/PlayerScreen.jsx';
 import { useSettings } from './settingsStore.js';
+import { generateSingleCategory } from './utils/ai.js';
+import { loadAiStudioData, sampleStyleExamples, getAvoidAnswersList } from './utils/aiStudioStore.js';
 import { useDisplaySync } from './hooks/useDisplaySync.js';
 import { useDisplayWindow } from './hooks/useDisplayWindow.js';
 import { useGameHotkeys } from './hooks/useGameHotkeys.js';
@@ -17,19 +18,41 @@ import ScoreboardPanel, { DoubleTapCell } from './components/ScoreboardPanel.jsx
 import FinalRoundPanel from './components/FinalRoundPanel.jsx';
 import { updateTeamDoubleTap } from './utils/teams.js';
 import QuestionModal from './components/QuestionModal.jsx';
-import DisplayScreen from './components/DisplayScreen.jsx';
 import GameBoard from './components/GameBoard.jsx';
-import SettingsPanel from './components/SettingsPanel.jsx';
-import BackgroundEffects from './components/BackgroundEffects.jsx';
-import AudioSetupModal from './components/AudioSetupModal.jsx';
-import HotkeyGuide from './components/HotkeyGuide.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { PlayerJoinQR } from './components/DisplayViews.jsx';
 
+const PlayerScreen = lazy(() => import('./components/PlayerScreen.jsx'));
+const DisplayScreen = lazy(() => import('./components/DisplayScreen.jsx'));
+const BackgroundEffects = lazy(() => import('./components/BackgroundEffects.jsx'));
+const SettingsPanel = lazy(() => import('./components/SettingsPanel.jsx'));
+const AudioSetupModal = lazy(() => import('./components/AudioSetupModal.jsx'));
+const HotkeyGuide = lazy(() => import('./components/HotkeyGuide.jsx'));
+const TieBreakerModal = lazy(() => import('./components/TieBreakerModal.jsx'));
+const AiStudioPanel = lazy(() => import('./components/AiStudioPanel.jsx'));
+
+const LoadingFallback = (
+  <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--ink-soft)', fontFamily: 'var(--body)' }}>
+    Loading…
+  </div>
+);
+
 export default function App() {
   const screen = getScreenMode();
-  const isDisplayScreen = screen === "display";
-  const isPlayerScreen = screen === "player";
+  if (screen === "player") {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={LoadingFallback}>
+          <PlayerScreen />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+  return <HostOrDisplayApp isDisplayScreen={screen === "display"} />;
+}
+
+function HostOrDisplayApp({ isDisplayScreen }) {
+  const isPlayerScreen = false;
   const [state, setState] = useState(() => loadState(STORAGE_KEY));
   const { settings } = useSettings();
   const [modalQuestion, setModalQuestion] = useState(null);
@@ -38,6 +61,8 @@ export default function App() {
   const [showAudioSetup, setShowAudioSetup] = useState(false);
   const [showHotkeyGuide, setShowHotkeyGuide] = useState(false);
   const [showHostQR, setShowHostQR] = useState(false);
+  const [showTieBreakerModal, setShowTieBreakerModal] = useState(false);
+  const [aiFillingCategoryIndex, setAiFillingCategoryIndex] = useState(null);
   const [undoCount, setUndoCount] = useState(0);
   const undoStackRef = useRef([]);
   const lastCoalesceRef = useRef({ key: null, time: 0 });
@@ -86,10 +111,58 @@ export default function App() {
     }
     else if (msg && msg.type === 'SUBMIT_ANSWER' && msg.teamId) {
       updateState(draft => {
+        if (
+          !draft.activeQuestion ||
+          draft.activeQuestion.answersLocked ||
+          draft.activeQuestion.revealAnswer ||
+          draft.activeQuestion.showTeams
+        ) {
+          return draft;
+        }
         if (!draft.submittedAnswers) {
           draft.submittedAnswers = {};
         }
         draft.submittedAnswers[msg.teamId] = msg.answer;
+      });
+    }
+    else if (msg && msg.type === 'SUBMIT_FINAL_WAGERS' && msg.teamId && Array.isArray(msg.wagers)) {
+      updateState(draft => {
+        updateFinalWager(draft, 0, msg.teamId, msg.wagers[0]);
+        updateFinalWager(draft, 1, msg.teamId, msg.wagers[1]);
+        if (!draft.finalWagersSubmitted) draft.finalWagersSubmitted = {};
+        draft.finalWagersSubmitted[msg.teamId] = true;
+      });
+    }
+    else if (msg && msg.type === 'REGISTER_TEAM' && msg.teamName && msg.playerId) {
+      updateState(draft => {
+        if (!draft.allowSelfRegister) return draft;
+        const cleanName = String(msg.teamName).trim().slice(0, 40);
+        if (!cleanName) return draft;
+        if (!draft.teamClaims) draft.teamClaims = {};
+        const existingTeam = draft.teams.find(t => t.name.trim().toLowerCase() === cleanName.toLowerCase());
+        if (existingTeam) {
+          if (!draft.teamClaims[existingTeam.id] || draft.teamClaims[existingTeam.id] === msg.playerId) {
+            for (const [tId, pId] of Object.entries(draft.teamClaims)) {
+              if (pId === msg.playerId) delete draft.teamClaims[tId];
+            }
+            draft.teamClaims[existingTeam.id] = msg.playerId;
+          }
+          return draft;
+        }
+        const newTeam = createTeam(cleanName);
+        draft.teams.push(newTeam);
+        for (const [tId, pId] of Object.entries(draft.teamClaims)) {
+          if (pId === msg.playerId) delete draft.teamClaims[tId];
+        }
+        draft.teamClaims[newTeam.id] = msg.playerId;
+      });
+    }
+    else if (msg && msg.type === 'SUBMIT_TIEBREAKER' && msg.teamId && msg.guess !== undefined) {
+      updateState(draft => {
+        if (!draft.tieBreaker) draft.tieBreaker = createDefaultTieBreaker();
+        if (draft.tieBreaker.revealResult) return draft;
+        if (!draft.tieBreaker.guesses) draft.tieBreaker.guesses = {};
+        draft.tieBreaker.guesses[msg.teamId] = String(msg.guess).trim();
       });
     }
   }, [updateState]);
@@ -141,6 +214,8 @@ export default function App() {
     closeQuestionModal,
     setRevealAnswer,
     restartQuestionTimer,
+    toggleQuestionTimer,
+    toggleAnswersLocked,
     showBoardOnDisplay,
     showLeaderboardOnDisplay,
     setRoundStage,
@@ -180,6 +255,9 @@ export default function App() {
       draft.displayCategoryIndex = 0;
       draft.hasStartedGame = false;
       draft.openingMusicPlaying = false;
+      draft.submittedAnswers = {};
+      draft.finalWagersSubmitted = {};
+      draft.tieBreaker = createDefaultTieBreaker();
       if (draft.finalRound && draft.finalRound.questions) {
         draft.finalRound.questions.forEach(q => {
           q.wagers = {}; q.correctTeamIds = [];
@@ -261,6 +339,7 @@ export default function App() {
             finalQuestion.title = entry.title || finalQuestion.title;
             finalQuestion.text = entry.prompt || finalQuestion.text;
             finalQuestion.answer = entry.answer || finalQuestion.answer;
+            finalQuestion.notes = entry.notes || finalQuestion.notes;
             return;
           }
 
@@ -275,6 +354,7 @@ export default function App() {
           }
           question.text = entry.prompt || question.text;
           question.answer = entry.answer || question.answer;
+          question.notes = entry.notes || question.notes;
         });
         return draft;
       });
@@ -339,15 +419,130 @@ export default function App() {
     event.target.value = "";
   }
 
+  async function downloadSpreadsheetTemplate() {
+    try {
+      const XLSX = await import("xlsx");
+      const rows = [];
+      for (let c = 1; c <= 6; c += 1) {
+        const catTitle = state.categories?.[c - 1]?.title || `Category ${c}`;
+        rows.push({ Category: c, Value: "", "Category Title": catTitle, Prompt: "", Answer: "", Notes: "" });
+        [10, 20, 30, 40, 50, 60, "BOOST"].forEach((val) => {
+          rows.push({
+            Category: c,
+            Value: val,
+            "Category Title": "",
+            Prompt: "",
+            Answer: "",
+            Notes: "",
+          });
+        });
+      }
+      rows.push({ Category: "Final 1", Value: "", "Category Title": "Final Category 1", Prompt: "", Answer: "", Notes: "" });
+      rows.push({ Category: "Final 2", Value: "", "Category Title": "Final Category 2", Prompt: "", Answer: "", Notes: "" });
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Trivia Questions");
+      XLSX.writeFile(wb, "tnt-trivia-template.xlsx");
+    } catch (err) {
+      console.error("Failed to generate spreadsheet template", err);
+      window.alert("Could not generate the spreadsheet template.");
+    }
+  }
+
+  function createActiveTimerFields() {
+    const duration = Math.max(5, numberOrZero(settings.questionTimerSeconds) || QUESTION_TIMER_SECONDS);
+    const autoStart = settings.autoStartTimer !== false;
+    return {
+      timerDuration: duration,
+      timerRemaining: duration,
+      timerRunning: autoStart,
+      timerStartedAt: autoStart ? Date.now() : null,
+      answersLocked: false,
+    };
+  }
+
+  function freezeQuestionTimer(aq) {
+    if (!aq) return;
+    aq.timerRemaining = computeRemainingSeconds(aq, Date.now());
+    aq.timerRunning = false;
+    aq.timerStartedAt = null;
+  }
+
+  function findNextUnasked(currentCatIdx, currentQIdx) {
+    const cats = state.categories || [];
+    for (let offset = 0; offset < cats.length; offset += 1) {
+      const catIdx = (currentCatIdx + offset) % cats.length;
+      const questions = cats[catIdx]?.questions || [];
+      const startQ = offset === 0 ? currentQIdx + 1 : 0;
+      for (let qIdx = startQ; qIdx < questions.length; qIdx += 1) {
+        if (catIdx === currentCatIdx && qIdx === currentQIdx) continue;
+        if (!questions[qIdx].answered) {
+          return { categoryIndex: catIdx, questionIndex: qIdx };
+        }
+      }
+    }
+    for (let qIdx = 0; qIdx < currentQIdx; qIdx += 1) {
+      if (!cats[currentCatIdx]?.questions?.[qIdx]?.answered) {
+        return { categoryIndex: currentCatIdx, questionIndex: qIdx };
+      }
+    }
+    return null;
+  }
+
   function openQuestionModal(categoryIndex, questionIndex) {
     setModalQuestion({ categoryIndex, questionIndex });
+    const timerFields = createActiveTimerFields();
     setState((current) => {
       const draft = structuredClone(current);
-      draft.activeQuestion = { type: "board", categoryIndex, questionIndex, revealAnswer: false, showTeams: false, fullscreenImage: false, mediaPlayTrigger: 0, timerRestartKey: 0, selectedTeamIds: [] };
+      draft.activeQuestion = {
+        type: "board",
+        categoryIndex,
+        questionIndex,
+        revealAnswer: false,
+        showTeams: false,
+        fullscreenImage: false,
+        mediaPlayTrigger: 0,
+        timerRestartKey: 0,
+        selectedTeamIds: [],
+        ...timerFields,
+      };
       draft.displayView = "board";
-      draft.submittedAnswers = {}; // Reset submitted answers for the new question
+      draft.submittedAnswers = {};
       return draft;
     });
+  }
+
+  function openNextUnaskedQuestion(categoryIndex, questionIndex) {
+    const nextTarget = findNextUnasked(categoryIndex, questionIndex);
+    const timerFields = createActiveTimerFields();
+    updateState((draft) => {
+      const currentQ = draft.categories?.[categoryIndex]?.questions?.[questionIndex];
+      if (currentQ) {
+        currentQ.answered = true;
+      }
+      if (nextTarget) {
+        draft.activeQuestion = {
+          type: "board",
+          categoryIndex: nextTarget.categoryIndex,
+          questionIndex: nextTarget.questionIndex,
+          revealAnswer: false,
+          showTeams: false,
+          fullscreenImage: false,
+          mediaPlayTrigger: 0,
+          timerRestartKey: 0,
+          selectedTeamIds: [],
+          ...timerFields,
+        };
+        draft.displayView = "board";
+        draft.submittedAnswers = {};
+      } else {
+        draft.activeQuestion = null;
+        draft.displayView = "board";
+      }
+      return draft;
+    });
+    setModalQuestion(nextTarget);
   }
 
   function closeQuestionModal() {
@@ -553,10 +748,21 @@ export default function App() {
   }
 
   function setActiveFinalQuestion(questionIndex) {
+    const timerFields = createActiveTimerFields();
     updateState((draft) => {
-      draft.activeQuestion = { type: "final", questionIndex, revealAnswer: false, showTeams: false, fullscreenImage: false, mediaPlayTrigger: 0, timerRestartKey: 0, selectedTeamIds: [] };
+      draft.activeQuestion = {
+        type: "final",
+        questionIndex,
+        revealAnswer: false,
+        showTeams: false,
+        fullscreenImage: false,
+        mediaPlayTrigger: 0,
+        timerRestartKey: 0,
+        selectedTeamIds: [],
+        ...timerFields,
+      };
       draft.displayView = "board";
-      draft.submittedAnswers = {}; // Reset submitted answers for the new question
+      draft.submittedAnswers = {};
       return draft;
     });
   }
@@ -570,6 +776,8 @@ export default function App() {
       if (revealAnswer) {
         draft.activeQuestion.showTeams = false;
         draft.activeQuestion.fullscreenImage = false;
+        draft.activeQuestion.answersLocked = true;
+        freezeQuestionTimer(draft.activeQuestion);
       }
       return draft;
     });
@@ -584,6 +792,8 @@ export default function App() {
       if (showTeams) {
         draft.activeQuestion.revealAnswer = false;
         draft.activeQuestion.fullscreenImage = false;
+        draft.activeQuestion.answersLocked = true;
+        freezeQuestionTimer(draft.activeQuestion);
       }
       return draft;
     });
@@ -597,20 +807,31 @@ export default function App() {
 
       draft.displayView = "board";
       if (stage === "question") {
+        const duration = Math.max(5, numberOrZero(settings.questionTimerSeconds) || QUESTION_TIMER_SECONDS);
+        const autoStart = settings.autoStartTimer !== false;
         draft.activeQuestion.revealAnswer = false;
         draft.activeQuestion.showTeams = false;
         draft.activeQuestion.fullscreenImage = false;
+        draft.activeQuestion.answersLocked = false;
+        draft.activeQuestion.timerDuration = duration;
+        draft.activeQuestion.timerRemaining = duration;
+        draft.activeQuestion.timerRunning = autoStart;
+        draft.activeQuestion.timerStartedAt = autoStart ? Date.now() : null;
         draft.activeQuestion.timerRestartKey = numberOrZero(draft.activeQuestion.timerRestartKey) + 1;
       }
       if (stage === "answer") {
         draft.activeQuestion.revealAnswer = true;
         draft.activeQuestion.showTeams = false;
         draft.activeQuestion.fullscreenImage = false;
+        draft.activeQuestion.answersLocked = true;
+        freezeQuestionTimer(draft.activeQuestion);
       }
       if (stage === "teams") {
         draft.activeQuestion.revealAnswer = false;
         draft.activeQuestion.showTeams = true;
         draft.activeQuestion.fullscreenImage = false;
+        draft.activeQuestion.answersLocked = true;
+        freezeQuestionTimer(draft.activeQuestion);
       }
       return draft;
     });
@@ -621,9 +842,118 @@ export default function App() {
       if (!draft.activeQuestion) {
         return draft;
       }
+      const duration = Math.max(5, numberOrZero(settings.questionTimerSeconds) || QUESTION_TIMER_SECONDS);
+      draft.activeQuestion.timerDuration = duration;
+      draft.activeQuestion.timerRemaining = duration;
+      draft.activeQuestion.timerRunning = true;
+      draft.activeQuestion.timerStartedAt = Date.now();
+      draft.activeQuestion.answersLocked = false;
       draft.activeQuestion.timerRestartKey = numberOrZero(draft.activeQuestion.timerRestartKey) + 1;
       return draft;
     });
+  }
+
+  function toggleQuestionTimer() {
+    updateState((draft) => {
+      if (!draft.activeQuestion) return draft;
+      const aq = draft.activeQuestion;
+      if (aq.timerRunning) {
+        freezeQuestionTimer(aq);
+      } else {
+        const currentRem = computeRemainingSeconds(aq, Date.now());
+        aq.timerRemaining = currentRem > 0 ? currentRem : (numberOrZero(aq.timerDuration) || QUESTION_TIMER_SECONDS);
+        aq.timerRunning = true;
+        aq.timerStartedAt = Date.now();
+      }
+      return draft;
+    });
+  }
+
+  function addQuestionTimerSeconds(delta = 15) {
+    updateState((draft) => {
+      if (!draft.activeQuestion) return draft;
+      const aq = draft.activeQuestion;
+      const currentRem = computeRemainingSeconds(aq, Date.now());
+      const nextRem = Math.max(0, currentRem + delta);
+      aq.timerRemaining = nextRem;
+      aq.timerDuration = Math.max(numberOrZero(aq.timerDuration) || QUESTION_TIMER_SECONDS, nextRem);
+      if (aq.timerRunning) {
+        aq.timerStartedAt = Date.now();
+      }
+      if (nextRem > 0 && aq.answersLocked) {
+        aq.answersLocked = false;
+      }
+      return draft;
+    });
+  }
+
+  function toggleAnswersLocked() {
+    updateState((draft) => {
+      if (!draft.activeQuestion) return draft;
+      draft.activeQuestion.answersLocked = !draft.activeQuestion.answersLocked;
+      return draft;
+    });
+  }
+
+  function showTieBreakerOnDisplay() {
+    updateState((draft) => {
+      draft.activeQuestion = null;
+      draft.displayView = "tieBreaker";
+      return draft;
+    });
+    setModalQuestion(null);
+  }
+
+  async function handleAiFillCategory(categoryIndex) {
+    if (!settings?.aiApiKey?.trim()) {
+      window.alert('Please add your Google Gemini API Key in Settings first.');
+      setAdminView('settings');
+      return;
+    }
+    const targetCat = state.categories?.[categoryIndex];
+    if (!targetCat) return;
+
+    const hasExistingPrompts = targetCat.questions.some((q) => q.text?.trim());
+    if (hasExistingPrompts) {
+      const ok = window.confirm(`Replace existing questions in Category ${categoryIndex + 1} ("${targetCat.title}") with AI-generated clues? (Undoable with Ctrl+Z)`);
+      if (!ok) return;
+    }
+
+    setAiFillingCategoryIndex(categoryIndex);
+    try {
+      const studioData = loadAiStudioData();
+      const examples = sampleStyleExamples(studioData.archive, 20);
+      const avoidAnswers = getAvoidAnswersList(studioData.archive, state, 160);
+      const existingTitles = state.categories.map((c, idx) => (idx === categoryIndex ? '' : c.title));
+
+      const generated = await generateSingleCategory(settings.aiApiKey, {
+        categoryTitle: targetCat.title,
+        existingCategoryTitles: existingTitles,
+        styleProfile: studioData.styleProfile,
+        customInstructions: studioData.customInstructions,
+        examples,
+        avoidAnswers,
+      });
+
+      updateState((draft) => {
+        const draftCat = draft.categories?.[categoryIndex];
+        if (!draftCat) return draft;
+        draftCat.title = generated.title;
+        draftCat.questions.forEach((q, qIdx) => {
+          const src = generated.questions[qIdx];
+          if (!src) return;
+          q.text = src.prompt;
+          q.answer = src.answer;
+          q.notes = src.notes || '';
+        });
+        return draft;
+      });
+    } catch (err) {
+      console.error(err);
+      window.alert(`AI Fill failed: ${err.message}`);
+    } finally {
+      setAiFillingCategoryIndex(null);
+    }
   }
 
   function setFullscreenImage(fullscreenImage) {
@@ -757,19 +1087,13 @@ export default function App() {
     });
   }
 
-  if (isPlayerScreen) {
-    return (
-      <ErrorBoundary>
-        <PlayerScreen />
-      </ErrorBoundary>
-    );
-  }
-
   if (isDisplayScreen) {
     return (
       <ErrorBoundary>
-        <BackgroundEffects />
-        <DisplayScreen state={state} setState={setState} hostRoomId={roomId || broadcastRoomId} />
+        <Suspense fallback={LoadingFallback}>
+          <BackgroundEffects />
+          <DisplayScreen state={state} setState={setState} hostRoomId={roomId || broadcastRoomId} />
+        </Suspense>
       </ErrorBoundary>
     );
   }
@@ -815,6 +1139,9 @@ export default function App() {
               </button>
               <button type="button" className={`nav-tab-btn${adminView === "final" ? " active" : ""}`} onClick={() => setAdminView("final")}>
                 🔥 Final Round
+              </button>
+              <button type="button" className={`nav-tab-btn${adminView === "aiStudio" ? " active" : ""}`} onClick={() => setAdminView("aiStudio")}>
+                ✨ AI Studio
               </button>
               <button type="button" className={`nav-tab-btn${adminView === "settings" ? " active" : ""}`} onClick={() => setAdminView("settings")}>
                 ⚙️ Settings
@@ -896,7 +1223,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className={`layout${adminView === "scoreboard" ? " layout-full" : ""}`}>
+        <main className={`layout${adminView === "scoreboard" || adminView === "aiStudio" ? " layout-full" : ""}`}>
           {adminView === "board" ? (
             !state.hasStartedGame ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '24px', textAlign: 'center', backgroundColor: 'var(--panel-bg)', borderRadius: '12px', padding: '40px', flex: '1 1 auto' }}>
@@ -907,7 +1234,8 @@ export default function App() {
                 <p className="muted" style={{ maxWidth: '400px' }}>The audience display is showing the intro animation. Click Start Game below or in the top menu to reveal the board.</p>
                 <button className="primary-button" style={{ fontSize: '1.2rem', padding: '16px 32px' }} onClick={startOpeningGame}>Start Game Now</button>
 
-                <div style={{ display: 'flex', gap: '16px', marginTop: '24px' }}>
+                <div style={{ display: 'flex', gap: '16px', marginTop: '24px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <button type="button" className="ghost-button" onClick={downloadSpreadsheetTemplate}>📥 Template (.xlsx)</button>
                   <label className="secondary-button file-label" htmlFor="openingQuestionSpreadsheet">Import Question Spreadsheet</label>
                   <input
                     id="openingQuestionSpreadsheet"
@@ -933,20 +1261,28 @@ export default function App() {
                 displayCategoryIndex={state.displayCategoryIndex}
                 updateState={updateState}
                 importQuestionsSpreadsheet={importQuestionsSpreadsheet}
+                downloadSpreadsheetTemplate={downloadSpreadsheetTemplate}
                 importQuestionMediaFiles={importQuestionMediaFiles}
                 showDisplayCategory={showDisplayCategory}
                 openQuestionModal={openQuestionModal}
                 resetCategory={resetCategory}
                 resetQuestion={resetQuestion}
+                aiFillCategory={handleAiFillCategory}
+                aiFillingCategoryIndex={aiFillingCategoryIndex}
               />
             )
           ) : adminView === "scoreboard" ? (
             <ScoreboardPanel
               teams={rankedTeams}
-              setState={setState}
               updateState={updateState}
               currentCategoryIndex={currentCategoryIndex}
               teamClaims={state.teamClaims || {}}
+              allowSelfRegister={Boolean(state.allowSelfRegister)}
+              onToggleSelfRegister={() => updateState((draft) => {
+                draft.allowSelfRegister = !draft.allowSelfRegister;
+                return draft;
+              })}
+              onOpenTieBreaker={() => setShowTieBreakerModal(true)}
               fullscreen
             />
           ) : adminView === "final" ? (
@@ -958,11 +1294,22 @@ export default function App() {
               selectedQuestionIndex={finalAdminQuestionIndex}
               setSelectedQuestionIndex={setFinalAdminQuestionIndex}
             />
+          ) : adminView === "aiStudio" ? (
+            <Suspense fallback={LoadingFallback}>
+              <AiStudioPanel
+                state={state}
+                updateState={updateState}
+                onOpenSettings={() => setAdminView("settings")}
+                onSwitchToBoard={() => setAdminView("board")}
+              />
+            </Suspense>
           ) : adminView === "settings" ? (
-            <SettingsPanel updateState={updateState} />
+            <Suspense fallback={LoadingFallback}>
+              <SettingsPanel updateState={updateState} allowSelfRegister={Boolean(state.allowSelfRegister)} />
+            </Suspense>
           ) : null}
 
-          {adminView !== "scoreboard" && (
+          {adminView !== "scoreboard" && adminView !== "aiStudio" && (
           <aside className="stack">
             {(
             <section className="panel">
@@ -1045,6 +1392,12 @@ export default function App() {
                   </button>
                   <button
                     className="ghost-button"
+                    onClick={() => setShowTieBreakerModal(true)}
+                  >
+                    ⚖️ Tie-Breaker
+                  </button>
+                  <button
+                    className="ghost-button"
                     onClick={showEndGameOnDisplay}
                   >
                     End of Game
@@ -1063,6 +1416,9 @@ export default function App() {
                   activeQuestion={activeQuestion}
                   setRoundStage={setRoundStage}
                   restartQuestionTimer={restartQuestionTimer}
+                  toggleQuestionTimer={toggleQuestionTimer}
+                  addQuestionTimerSeconds={addQuestionTimerSeconds}
+                  toggleAnswersLocked={toggleAnswersLocked}
                   playActiveQuestionMedia={playActiveQuestionMedia}
                   showLeaderboardOnDisplay={showLeaderboardOnDisplay}
                   showBoardOnDisplay={showBoardOnDisplay}
@@ -1126,17 +1482,32 @@ export default function App() {
             setAwardSelectedTeamIds={setAwardSelectedTeamIds}
             setRoundStage={setRoundStage}
             restartQuestionTimer={restartQuestionTimer}
+            toggleQuestionTimer={toggleQuestionTimer}
+            addQuestionTimerSeconds={addQuestionTimerSeconds}
+            toggleAnswersLocked={toggleAnswersLocked}
+            openNextUnaskedQuestion={openNextUnaskedQuestion}
+            hasNextUnasked={Boolean(findNextUnasked(modalQuestion.categoryIndex, modalQuestion.questionIndex))}
             showLeaderboardOnDisplay={showLeaderboardOnDisplay}
             showBoardOnDisplay={showBoardOnDisplay}
           />
         )}
         
-        {showAudioSetup && (
-          <AudioSetupModal onClose={() => setShowAudioSetup(false)} />
-        )}
-        {showHotkeyGuide && (
-          <HotkeyGuide onClose={() => setShowHotkeyGuide(false)} />
-        )}
+        <Suspense fallback={null}>
+          {showTieBreakerModal && (
+            <TieBreakerModal
+              state={{ ...state, teams: rankedTeams }}
+              updateState={updateState}
+              onShowOnDisplay={showTieBreakerOnDisplay}
+              onClose={() => setShowTieBreakerModal(false)}
+            />
+          )}
+          {showAudioSetup && (
+            <AudioSetupModal onClose={() => setShowAudioSetup(false)} />
+          )}
+          {showHotkeyGuide && (
+            <HotkeyGuide onClose={() => setShowHotkeyGuide(false)} />
+          )}
+        </Suspense>
       </div>
     </ErrorBoundary>
   );

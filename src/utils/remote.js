@@ -14,13 +14,13 @@ function relayBaseUrl() {
   return window.location.origin;
 }
 
-async function relayPushState(roomId, state) {
+async function relayPushState(roomId, state, stateSeq) {
   try {
     await fetch(`${relayBaseUrl()}/api/relay/${roomId}/state`, {
       method: 'PUT',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...state, _hostNow: Date.now() }),
+      body: JSON.stringify({ ...state, _hostNow: Date.now(), _stateSeq: stateSeq }),
     });
   } catch { /* best-effort */ }
 }
@@ -83,11 +83,15 @@ async function relayAvailable() {
 export function useRemoteHost(state, onMessage, enabled = true) {
   const [roomId, setRoomId] = useState(null);
   const [connections, setConnections] = useState([]);
+  const [relayReady, setRelayReady] = useState(false);
   const peerRef = useRef(null);
   const relayActiveRef = useRef(false);
   const roomIdRef = useRef(null);
   const stateRef = useRef(state);
+  const onMessageRef = useRef(onMessage);
+  const stateSeqRef = useRef(0);
   stateRef.current = state;
+  onMessageRef.current = onMessage;
 
   // --- PeerJS (kept for production / when relay is unavailable) ---
   useEffect(() => {
@@ -98,6 +102,7 @@ export function useRemoteHost(state, onMessage, enabled = true) {
     // Probe relay and start PeerJS in parallel
     relayAvailable().then((ok) => {
       relayActiveRef.current = ok;
+      setRelayReady(ok);
       if (ok) console.log('[relay] Relay available – using server relay for player sync');
     });
 
@@ -113,13 +118,13 @@ export function useRemoteHost(state, onMessage, enabled = true) {
       conn.on('open', () => {
         if (!hostConnections.includes(conn)) hostConnections.push(conn);
         setConnections([...hostConnections]);
-        conn.send(JSON.stringify({ ...stateRef.current, _hostNow: Date.now() }));
+        conn.send(JSON.stringify({ ...stateRef.current, _hostNow: Date.now(), _stateSeq: stateSeqRef.current }));
       });
 
       conn.on('data', (data) => {
         try {
           const parsed = typeof data === 'string' ? JSON.parse(data) : data;
-          if (onMessage) onMessage(parsed);
+          if (onMessageRef.current) onMessageRef.current(parsed);
         } catch (e) {
           console.error("Failed to parse incoming message to host", e);
         }
@@ -144,13 +149,18 @@ export function useRemoteHost(state, onMessage, enabled = true) {
       delete window.__broadcastAudioEvent;
       peer.destroy();
     };
-  }, []); // Only run once on mount
+  }, [enabled]);
 
-  // --- Broadcast state to PeerJS clients (unchanged) ---
+  // Increment sequence number on every state change
+  useEffect(() => {
+    stateSeqRef.current += 1;
+  }, [state]);
+
+  // --- Broadcast state to PeerJS clients ---
   useEffect(() => {
     if (hostConnections.length > 0) {
       const timeoutId = window.setTimeout(() => {
-        const stateStr = JSON.stringify({ ...state, _hostNow: Date.now() });
+        const stateStr = JSON.stringify({ ...state, _hostNow: Date.now(), _stateSeq: stateSeqRef.current });
         hostConnections.forEach(conn => {
           if (conn.open) conn.send(stateStr);
         });
@@ -161,29 +171,27 @@ export function useRemoteHost(state, onMessage, enabled = true) {
 
   // --- Push state to relay (debounced) ---
   useEffect(() => {
-    if (!roomIdRef.current) return;
-    if (!relayActiveRef.current) return;
+    if (!roomIdRef.current || !relayReady) return;
 
     const timeoutId = window.setTimeout(() => {
-      relayPushState(roomIdRef.current, state);
+      relayPushState(roomIdRef.current, state, stateSeqRef.current);
     }, 80);
     return () => window.clearTimeout(timeoutId);
-  }, [state, roomId]); // roomId dep ensures we wait until PeerJS assigns the id
+  }, [state, roomId, relayReady]);
 
   // --- Poll relay for player messages ---
   useEffect(() => {
-    if (!roomIdRef.current) return;
+    if (!roomIdRef.current || !relayReady) return;
 
     const intervalId = window.setInterval(async () => {
-      if (!relayActiveRef.current) return;
       const msgs = await relayPollMessages(roomIdRef.current);
       msgs.forEach((msg) => {
-        if (onMessage) onMessage(msg);
+        if (onMessageRef.current) onMessageRef.current(msg);
       });
     }, RELAY_POLL_MS);
 
     return () => window.clearInterval(intervalId);
-  }, [roomId, onMessage]);
+  }, [roomId, relayReady]);
 
   return { roomId, connectionCount: connections.length };
 }
@@ -192,7 +200,7 @@ export function useRemoteHost(state, onMessage, enabled = true) {
 // useRemoteClient  –  player / audience side
 // ---------------------------------------------------------------------------
 
-function applyRemotePayload(raw, setRemoteState) {
+function applyRemotePayload(raw, setRemoteState, lastSeqRef) {
   if (!raw) return;
   if (raw.type === 'AUDIO_PLAY') {
     window.dispatchEvent(new CustomEvent('remote-audio-play', { detail: raw }));
@@ -200,6 +208,15 @@ function applyRemotePayload(raw, setRemoteState) {
   }
   const payload = raw.type === 'STATE_UPDATE' ? raw.state : raw;
   if (!payload || typeof payload !== 'object') return;
+
+  const seq = typeof payload._stateSeq === 'number' ? payload._stateSeq : null;
+  if (seq !== null && lastSeqRef && seq === lastSeqRef.current) {
+    return; // Identical state already applied — skip redundant re-render
+  }
+  if (seq !== null && lastSeqRef) {
+    lastSeqRef.current = seq;
+  }
+
   const hostNow = typeof payload._hostNow === 'number' && Number.isFinite(payload._hostNow)
     ? payload._hostNow
     : typeof raw._hostNow === 'number' && Number.isFinite(raw._hostNow)
@@ -219,8 +236,10 @@ export function useRemoteClient(targetRoomId) {
   const connRef = useRef(null);
   const relayActiveRef = useRef(false);
   const peerConnectedRef = useRef(false);
+  const lastSeqRef = useRef(-1);
 
   useEffect(() => {
+    lastSeqRef.current = -1;
     if (!targetRoomId) {
       setStatus('disconnected');
       return;
@@ -242,7 +261,7 @@ export function useRemoteClient(targetRoomId) {
           if (destroyed || peerConnectedRef.current) return; // stop if PeerJS took over
           const state = await relayPollState(targetRoomId);
           if (state && !destroyed && !peerConnectedRef.current) {
-            applyRemotePayload(state, setRemoteState);
+            applyRemotePayload(state, setRemoteState, lastSeqRef);
           }
         };
 
@@ -278,7 +297,7 @@ export function useRemoteClient(targetRoomId) {
       conn.on('data', (data) => {
         try {
           const parsed = typeof data === 'string' ? JSON.parse(data) : data;
-          applyRemotePayload(parsed, setRemoteState);
+          applyRemotePayload(parsed, setRemoteState, lastSeqRef);
         } catch (e) {
           console.error("Failed to parse remote state", e);
         }

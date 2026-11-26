@@ -1,15 +1,51 @@
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import AnimatedNumber from './AnimatedNumber.jsx';
 import { LEADERBOARD_TEAMS_PER_COLUMN } from '../config.js';
 import { useTilt } from '../utils/useTilt.js';
-
-
 
 export default function LeaderboardCard({ teams, submittedAnswers = {} }) {
   const tilt = useTilt();
   const { columns: leaderboardColumns, teamsPerColumn } = getLeaderboardColumns(teams);
   const densityClass = leaderboardColumns.length > 4 ? " compact ultra-compact" : leaderboardColumns.length > 2 ? " compact" : "";
   const submittedTeamIds = new Set(Object.keys(submittedAnswers || {}).filter((k) => Boolean(submittedAnswers[k])));
+  const prevRanksRef = useRef({});
+  const [rankDeltas, setRankDeltas] = useState({});
+  const rankKey = teams.map((t) => `${t.id}:${t.total}`).join('|');
+
+  useEffect(() => {
+    const currentRanks = {};
+    teams.forEach((team, idx) => {
+      currentRanks[team.id] = idx + 1;
+    });
+
+    const prev = prevRanksRef.current;
+    const hasPrev = Object.keys(prev).length > 0;
+    const hasAnyScore = teams.some((t) => (t.total || 0) > 0);
+    let timeoutId;
+
+    if (hasPrev && hasAnyScore) {
+      const nextDeltas = {};
+      let changed = false;
+      teams.forEach((team, idx) => {
+        const newRank = idx + 1;
+        const oldRank = prev[team.id];
+        if (typeof oldRank === 'number' && oldRank !== newRank) {
+          nextDeltas[team.id] = oldRank - newRank;
+          changed = true;
+        }
+      });
+      if (changed) {
+        setRankDeltas(nextDeltas);
+        timeoutId = window.setTimeout(() => setRankDeltas({}), 6000);
+      }
+    }
+
+    prevRanksRef.current = currentRanks;
+    return () => {
+      if (timeoutId) window.clearTimeout(timeoutId);
+    };
+  }, [rankKey]);
 
   return (
     <section
@@ -32,6 +68,7 @@ export default function LeaderboardCard({ teams, submittedAnswers = {} }) {
               const isUsed = team.doubleTapStatus === "used";
               const hasSubmitted = submittedTeamIds.has(team.id);
               const podiumClass = rank === 1 ? " podium-1" : rank === 2 ? " podium-2" : rank === 3 ? " podium-3" : "";
+              const delta = rankDeltas[team.id] || 0;
               return (
                 <motion.div 
                   layout
@@ -42,6 +79,11 @@ export default function LeaderboardCard({ teams, submittedAnswers = {} }) {
                   key={team.id}
                 >
                   <span className={`leaderboard-rank${podiumClass}`}>{rank}</span>
+                  {delta !== 0 && (
+                    <span className={`rank-delta ${delta > 0 ? "up" : "down"}`}>
+                      {delta > 0 ? `▲${delta}` : `▼${Math.abs(delta)}`}
+                    </span>
+                  )}
                   <span className={`leaderboard-name${isArmed ? " energized" : ""}`}>
                     <span className="leaderboard-name-text">{team.name}</span>
                     {isArmed && <span className="double-tap-live-badge" title="Double Tap Active">⚡ 2X</span>}

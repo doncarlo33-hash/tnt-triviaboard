@@ -4,7 +4,16 @@ import { updateTeamValue, updateTeamRound, updateTeamDoubleTap } from '../utils/
 import { numberOrZero } from '../utils/helpers.js';
 
 
-export default React.memo(function ScoreboardPanel({ teams, setState, updateState, currentCategoryIndex, teamClaims = {}, fullscreen = false }) {
+export default React.memo(function ScoreboardPanel({
+  teams,
+  updateState,
+  currentCategoryIndex,
+  teamClaims = {},
+  allowSelfRegister = false,
+  onToggleSelfRegister,
+  onOpenTieBreaker,
+  fullscreen = false,
+}) {
   return (
     <section className={`panel scoreboard-panel${fullscreen ? " scoreboard-panel-full" : ""}`}>
       <div className="panel-header">
@@ -12,15 +21,32 @@ export default React.memo(function ScoreboardPanel({ teams, setState, updateStat
           <p className="section-label">Standings</p>
           <h2>Scoreboard</h2>
         </div>
-        <button
-          className="primary-button"
-          onClick={() => updateState((draft) => {
-            draft.teams.push(createTeam(`Team ${draft.teams.length + 1}`));
-            return draft;
-          })}
-        >
-          Add Team
-        </button>
+        <div className="hero-actions">
+          {onToggleSelfRegister && (
+            <button
+              type="button"
+              className={allowSelfRegister ? "secondary-button" : "ghost-button"}
+              onClick={onToggleSelfRegister}
+              title="Allow phones to register new teams directly from the QR join page"
+            >
+              📱 Phone Team Join: {allowSelfRegister ? "ON" : "OFF"}
+            </button>
+          )}
+          {onOpenTieBreaker && (
+            <button type="button" className="secondary-button" onClick={onOpenTieBreaker}>
+              ⚖️ Tie-Breaker
+            </button>
+          )}
+          <button
+            className="primary-button"
+            onClick={() => updateState((draft) => {
+              draft.teams.push(createTeam(`Team ${draft.teams.length + 1}`));
+              return draft;
+            })}
+          >
+            Add Team
+          </button>
+        </div>
       </div>
 
       <div className="scoreboard">
@@ -51,7 +77,6 @@ export default React.memo(function ScoreboardPanel({ teams, setState, updateStat
                 team={team}
                 rankIndex={rankIndex}
                 currentCategoryIndex={currentCategoryIndex}
-                setState={setState}
                 updateState={updateState}
                 teamClaim={teamClaims[team.id]}
               />

@@ -7,7 +7,7 @@ import { useRemoteClient } from '../utils/remote.js';
 import { getActiveQuestion, getRankedTeams } from '../utils/state.js';
 import LeaderboardCard from './LeaderboardCard.jsx';
 import QuestionCard, { QuestionTimer } from './QuestionCard.jsx';
-import { FinalRoundInstructions, GameRulesView, EndGameWinners, PostGameRecap, HostTipCard, FinalCategoriesView, SocialMediaView, PlayerJoinQR } from './DisplayViews.jsx';
+import { FinalRoundInstructions, GameRulesView, EndGameWinners, PostGameRecap, HostTipCard, FinalCategoriesView, SocialMediaView, PlayerJoinQR, HalftimeStatsBar, TieBreakerView } from './DisplayViews.jsx';
 import { getQuestionLabel } from '../utils/helpers.js';
 import { audioEngine } from '../utils/audio.js';
 
@@ -90,8 +90,11 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   
   // Use remote state if available and connected, otherwise fall back to local storage state
   const state = (roomId && remoteState) ? remoteState : localState;
-  const rankedTeams = getRankedTeams(state.teams || []);
-  const activeQuestion = getActiveQuestion(state);
+  const rankedTeams = useMemo(() => getRankedTeams(state.teams || []), [state.teams]);
+  const activeQuestion = useMemo(
+    () => getActiveQuestion(state),
+    [state.activeQuestion, state.categories, state.finalRound?.questions]
+  );
 
   const [previousLeaderId, setPreviousLeaderId] = useState(rankedTeams[0]?.id);
   const [overtakeEvent, setOvertakeEvent] = useState(null);
@@ -431,17 +434,31 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
               >
                 {showQuestionTopbar && (
                   <div className="display-question-topbar">
-                    {showQuestionTimer && <QuestionTimer timerKey={`${activeQuestion.question.id}-${activeQuestion.timerRestartKey}`} />}
+                    {showQuestionTimer && (
+                      <QuestionTimer
+                        timerKey={`${activeQuestion.question.id}-${activeQuestion.timerRestartKey}`}
+                        timerState={activeQuestion}
+                        clockOffsetMs={state._clockOffset || 0}
+                        playTick={true}
+                      />
+                    )}
                     {showQuestionMeta && (
                       <div className="display-question-meta">
                         <h3 className="viewer-category-title">{activeQuestion.title}</h3>
                         <p className="muted">{activeQuestion.subtitle}</p>
                       </div>
                     )}
-                    {submittedCount > 0 && (
-                      <div className="display-submitted-counter">
-                        <span>📱 Locked In</span>
-                        <strong>{submittedCount} / {state.teams.length}</strong>
+                    {(activeQuestion.answersLocked || submittedCount > 0) && (
+                      <div className="display-topbar-right">
+                        {activeQuestion.answersLocked && (
+                          <span className="display-locked-badge">🔒 LOCKED</span>
+                        )}
+                        {submittedCount > 0 && (
+                          <div className="display-submitted-counter">
+                            <span>📱 Locked In</span>
+                            <strong>{submittedCount} / {state.teams.length}</strong>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -469,14 +486,28 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                 exit={{ opacity: 0, scale: 1.05 }}
                 transition={{ duration: 0.4 }}
                 className="display-halftime-screen"
-                style={{ display: 'flex', gap: '32px', alignItems: 'center', justifyContent: 'center', width: '100%', padding: '0 40px' }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '18px', width: '100%', padding: '0 32px' }}
               >
-                <div style={{ flex: '1 1 auto', maxWidth: '1400px', width: '100%' }}>
-                  <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} />
+                <HalftimeStatsBar teams={rankedTeams} categories={state.categories} />
+                <div className="display-halftime-body" style={{ display: 'flex', flexDirection: 'row', gap: '28px', alignItems: 'stretch', justifyContent: 'center', width: '100%', flex: '1 1 auto', minHeight: 0 }}>
+                  <div style={{ flex: '1 1 auto', maxWidth: '1400px', width: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                    <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} />
+                  </div>
+                  <div style={{ flex: '0 0 320px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                    <HostTipCard text="Enjoying the trivia? Feel free to tip your host!" />
+                  </div>
                 </div>
-                <div style={{ flex: '0 0 340px' }}>
-                  <HostTipCard text="Enjoying the trivia? Feel free to tip your host!" />
-                </div>
+              </motion.main>
+            ) : state.displayView === "tieBreaker" ? (
+              <motion.main
+                key="tieBreaker"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.05 }}
+                transition={{ duration: 0.4 }}
+                className="display-instructions-screen"
+              >
+                <TieBreakerView tieBreaker={state.tieBreaker} teams={rankedTeams} />
               </motion.main>
             ) : state.displayView === "social" ? (
               <motion.main
@@ -485,9 +516,9 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 1.05 }}
                 transition={{ duration: 0.4 }}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                className="display-social-screen"
               >
-                <SocialMediaView />
+                <SocialMediaView socialOverride={state.socialMedia} />
               </motion.main>
             ) : state.displayView === "rules" ? (
               <motion.main

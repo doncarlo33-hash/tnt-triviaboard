@@ -77,7 +77,6 @@ export default function AudioSetupModal({ onClose }) {
               { id: 'award', key: 'sfxAwardSrc', label: 'Award Points' },
               { id: 'buzzer', key: 'sfxBuzzerSrc', label: 'Wrong / Buzzer' },
               { id: 'drumroll', key: 'sfxDrumrollSrc', label: 'Drumroll' },
-              { id: 'streak', key: 'sfxStreakSrc', label: 'Hot Streak' },
               { id: 'categoryReveal', key: 'sfxCategoryRevealSrc', label: 'Category Reveal' },
             ].map(sfx => (
               <div className="audio-field-row" key={sfx.key} style={{ display: 'flex', alignItems: 'end', gap: '8px', marginBottom: '12px' }}>

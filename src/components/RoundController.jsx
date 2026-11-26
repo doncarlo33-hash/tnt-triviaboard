@@ -1,7 +1,19 @@
 import React from 'react';
-export default React.memo(function RoundController({ activeQuestion, setRoundStage, restartQuestionTimer, playActiveQuestionMedia, showLeaderboardOnDisplay, showBoardOnDisplay }) {
+export default React.memo(function RoundController({
+  activeQuestion,
+  setRoundStage,
+  restartQuestionTimer,
+  toggleQuestionTimer,
+  addQuestionTimerSeconds,
+  toggleAnswersLocked,
+  playActiveQuestionMedia,
+  showLeaderboardOnDisplay,
+  showBoardOnDisplay,
+}) {
   const stage = activeQuestion.showTeams ? "teams" : activeQuestion.revealAnswer ? "answer" : "question";
-  const hasMedia = Boolean(activeQuestion.question.audioUrl || activeQuestion.question.videoUrl);
+  const hasMedia = Boolean(activeQuestion.question?.audioUrl || activeQuestion.question?.videoUrl);
+  const isRunning = activeQuestion.timerRunning !== false;
+  const isLocked = Boolean(activeQuestion.answersLocked);
 
   return (
     <div className="round-controller">
@@ -13,9 +25,28 @@ export default React.memo(function RoundController({ activeQuestion, setRoundSta
         <button type="button" className={stage === "question" ? "primary-button" : "tiny-button"} onClick={() => setRoundStage("question")}>
           Question
         </button>
+        {toggleQuestionTimer && (
+          <button type="button" className="tiny-button" onClick={toggleQuestionTimer}>
+            {isRunning ? "⏸ Pause" : "▶ Start"}
+          </button>
+        )}
+        {addQuestionTimerSeconds && (
+          <button type="button" className="tiny-button" onClick={() => addQuestionTimerSeconds(15)}>
+            +15s
+          </button>
+        )}
         <button type="button" className="tiny-button" onClick={restartQuestionTimer}>
-          Timer
+          Reset Timer
         </button>
+        {toggleAnswersLocked && (
+          <button
+            type="button"
+            className={isLocked ? "primary-button locked-btn" : "tiny-button"}
+            onClick={toggleAnswersLocked}
+          >
+            {isLocked ? "🔓 Unlock" : "🔒 Lock"}
+          </button>
+        )}
         <button type="button" className={stage === "answer" ? "primary-button" : "tiny-button"} onClick={() => setRoundStage("answer")}>
           Answer
         </button>

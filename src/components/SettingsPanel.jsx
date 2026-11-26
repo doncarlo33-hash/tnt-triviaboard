@@ -1,4 +1,46 @@
-import { useSettings } from '../settingsStore.js';
+import { DEFAULT_SOCIAL_MEDIA, useSettings } from '../settingsStore.js';
+
+const SOCIAL_CARD_EDITOR_CONFIG = [
+  {
+    id: 'facebook',
+    title: 'Facebook Card',
+    toggleLabel: 'Show Facebook Card',
+    enabledKey: 'facebookEnabled',
+    handleKey: 'facebookHandle',
+    taglineKey: 'facebookTagline',
+    urlKey: 'facebookUrl',
+    qrSrcKey: 'facebookQrSrc',
+    handlePlaceholder: '@triviainthetavern',
+    urlPlaceholder: 'https://facebook.com/triviainthetavern',
+    qrPlaceholder: '/qr-facebook.png',
+  },
+  {
+    id: 'instagram',
+    title: 'Instagram Card',
+    toggleLabel: 'Show Instagram Card',
+    enabledKey: 'instagramEnabled',
+    handleKey: 'instagramHandle',
+    taglineKey: 'instagramTagline',
+    urlKey: 'instagramUrl',
+    qrSrcKey: 'instagramQrSrc',
+    handlePlaceholder: '@tnt.trivia',
+    urlPlaceholder: 'https://instagram.com/tnt.trivia',
+    qrPlaceholder: '/qr-instagram.png',
+  },
+  {
+    id: 'venmo',
+    title: 'Venmo Tip Card',
+    toggleLabel: 'Show Venmo Card',
+    enabledKey: 'venmoEnabled',
+    handleKey: 'venmoHandle',
+    taglineKey: 'venmoTagline',
+    urlKey: 'venmoUrl',
+    qrSrcKey: 'venmoQrSrc',
+    handlePlaceholder: '@doncarlo33',
+    urlPlaceholder: 'https://venmo.com/u/doncarlo33',
+    qrPlaceholder: '/dc-venmo.png',
+  },
+];
 
 function ThemeCard({ theme, selected, onSelect }) {
   return (
@@ -52,8 +94,24 @@ function ThemeCard({ theme, selected, onSelect }) {
   );
 }
 
-export default function SettingsPanel({ updateState }) {
+export default function SettingsPanel({ updateState, allowSelfRegister = false }) {
   const { settings, updateSettings } = useSettings();
+  const social = { ...DEFAULT_SOCIAL_MEDIA, ...(settings.socialMedia || {}) };
+
+  function updateSocial(patch) {
+    const nextSocial = { ...social, ...patch };
+    updateSettings({ socialMedia: nextSocial });
+    if (updateState) {
+      updateState((draft) => {
+        draft.socialMedia = nextSocial;
+        return draft;
+      });
+    }
+  }
+
+  function handleResetSocial() {
+    updateSocial({ ...DEFAULT_SOCIAL_MEDIA });
+  }
 
   function handleThemeChange(themeId) {
     updateSettings({ theme: themeId });
@@ -122,7 +180,7 @@ export default function SettingsPanel({ updateState }) {
         </div>
         
         <div className="settings-group">
-          <h3>Display Preferences</h3>
+          <h3>Display &amp; Gameplay Preferences</h3>
           <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
               <input 
@@ -131,6 +189,43 @@ export default function SettingsPanel({ updateState }) {
                 onChange={e => updateSettings({ hidePlayerQR: e.target.checked })} 
               />
               Hide Player QR Code on Audience Display
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+              <input 
+                type="checkbox" 
+                checked={settings.autoStartTimer !== false} 
+                onChange={e => updateSettings({ autoStartTimer: e.target.checked })} 
+              />
+              Auto-start question timer immediately when opening a question
+            </label>
+
+            {updateState && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={Boolean(allowSelfRegister)} 
+                  onChange={e => updateState((draft) => {
+                    draft.allowSelfRegister = e.target.checked;
+                    return draft;
+                  })} 
+                />
+                Allow players to register new team names directly from their phones
+              </label>
+            )}
+
+            <label className="final-question-editor" style={{ maxWidth: '280px' }}>
+              <span className="mini-label">Default Question Timer Duration</span>
+              <select
+                value={settings.questionTimerSeconds || 60}
+                onChange={e => updateSettings({ questionTimerSeconds: Number(e.target.value) })}
+              >
+                <option value={30}>30 seconds</option>
+                <option value={45}>45 seconds</option>
+                <option value={60}>60 seconds (Default)</option>
+                <option value={90}>90 seconds</option>
+                <option value={120}>120 seconds</option>
+              </select>
             </label>
             
             <label className="final-question-editor" style={{ maxWidth: '400px' }}>
@@ -145,6 +240,121 @@ export default function SettingsPanel({ updateState }) {
                 placeholder="e.g. 192.168.1.5" 
               />
             </label>
+          </div>
+        </div>
+
+        <div className="settings-group">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <h3>Social Media Screen</h3>
+              <p style={{ color: 'var(--ink-soft)', fontSize: '0.85rem', margin: '4px 0 0' }}>
+                Changes sync live to the Audience Display. Paste any URL to auto-generate a crisp vector QR, or leave blank to use the image path.
+              </p>
+            </div>
+            <button type="button" className="tiny-button" onClick={handleResetSocial}>
+              Reset Defaults
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', marginTop: '16px' }}>
+            <label className="final-question-editor">
+              <span className="mini-label">Eyebrow Label</span>
+              <input
+                type="text"
+                value={social.eyebrow || ''}
+                onChange={e => updateSocial({ eyebrow: e.target.value })}
+                placeholder="Connect With Us"
+              />
+            </label>
+            <label className="final-question-editor">
+              <span className="mini-label">Main Heading</span>
+              <input
+                type="text"
+                value={social.heading || ''}
+                onChange={e => updateSocial({ heading: e.target.value })}
+                placeholder="Follow TNT Trivia"
+              />
+            </label>
+            <label className="final-question-editor">
+              <span className="mini-label">Bottom Promo / Schedule Bar</span>
+              <input
+                type="text"
+                value={social.footerText || ''}
+                onChange={e => updateSocial({ footerText: e.target.value })}
+                placeholder="Point your phone camera at any code to scan..."
+              />
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gap: '16px', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', marginTop: '16px' }}>
+            {SOCIAL_CARD_EDITOR_CONFIG.map((card) => {
+              const enabled = social[card.enabledKey] !== false;
+              return (
+                <div
+                  key={card.id}
+                  style={{
+                    display: 'grid',
+                    gap: '10px',
+                    padding: '14px',
+                    borderRadius: '14px',
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    border: '1px solid rgba(255, 255, 255, 0.09)',
+                    opacity: enabled ? 1 : 0.65,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <strong style={{ fontSize: '0.95rem' }}>{card.title}</strong>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.82rem' }}>
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={e => updateSocial({ [card.enabledKey]: e.target.checked })}
+                      />
+                      {card.toggleLabel}
+                    </label>
+                  </div>
+
+                  <label className="final-question-editor">
+                    <span className="mini-label">Handle</span>
+                    <input
+                      type="text"
+                      value={social[card.handleKey] || ''}
+                      onChange={e => updateSocial({ [card.handleKey]: e.target.value })}
+                      placeholder={card.handlePlaceholder}
+                    />
+                  </label>
+
+                  <label className="final-question-editor">
+                    <span className="mini-label">Tagline / Call-to-Action</span>
+                    <input
+                      type="text"
+                      value={social[card.taglineKey] || ''}
+                      onChange={e => updateSocial({ [card.taglineKey]: e.target.value })}
+                    />
+                  </label>
+
+                  <label className="final-question-editor">
+                    <span className="mini-label">Dynamic QR URL (Optional)</span>
+                    <input
+                      type="url"
+                      value={social[card.urlKey] || ''}
+                      onChange={e => updateSocial({ [card.urlKey]: e.target.value })}
+                      placeholder={card.urlPlaceholder}
+                    />
+                  </label>
+
+                  <label className="final-question-editor">
+                    <span className="mini-label">Fallback QR Image Path</span>
+                    <input
+                      type="text"
+                      value={social[card.qrSrcKey] || ''}
+                      onChange={e => updateSocial({ [card.qrSrcKey]: e.target.value })}
+                      placeholder={card.qrPlaceholder}
+                    />
+                  </label>
+                </div>
+              );
+            })}
           </div>
         </div>
 

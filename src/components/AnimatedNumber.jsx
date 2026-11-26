@@ -2,52 +2,77 @@ import { useEffect, useRef, useState } from 'react';
 
 export default function AnimatedNumber({ value }) {
   const [displayValue, setDisplayValue] = useState(value);
-  const previousValue = useRef(value);
-  const requestRef = useRef();
-  const startTimeRef = useRef();
+  const [deltaBadge, setDeltaBadge] = useState(null);
+  const displayValueRef = useRef(value);
+  const previousValueRef = useRef(value);
+  const requestRef = useRef(null);
+  const badgeTimerRef = useRef(null);
 
   useEffect(() => {
-    if (value === previousValue.current) {
-      return;
+    const prevTarget = previousValueRef.current;
+    if (value === prevTarget) {
+      return undefined;
     }
 
-    const startValue = displayValue;
+    const diff = value - prevTarget;
+    previousValueRef.current = value;
+
+    if (badgeTimerRef.current) {
+      window.clearTimeout(badgeTimerRef.current);
+    }
+    setDeltaBadge({ id: `${value}-${Date.now()}`, amount: diff });
+    badgeTimerRef.current = window.setTimeout(() => {
+      setDeltaBadge(null);
+    }, 1500);
+
+    const startValue = displayValueRef.current;
     const endValue = value;
-    const duration = 800; // ms
+    const duration = 700;
+    let startTime = null;
 
     const animate = (time) => {
-      if (!startTimeRef.current) startTimeRef.current = time;
-      const progress = time - startTimeRef.current;
+      if (startTime === null) startTime = time;
+      const progress = time - startTime;
       const percentage = Math.min(progress / duration, 1);
-      
-      // Easing function (easeOutExpo)
       const ease = percentage === 1 ? 1 : 1 - Math.pow(2, -10 * percentage);
-      
-      const currentVal = Math.floor(startValue + (endValue - startValue) * ease);
+      const currentVal = Math.round(startValue + (endValue - startValue) * ease);
+
+      displayValueRef.current = currentVal;
       setDisplayValue(currentVal);
 
       if (progress < duration) {
         requestRef.current = requestAnimationFrame(animate);
       } else {
+        displayValueRef.current = endValue;
         setDisplayValue(endValue);
-        previousValue.current = endValue;
-        startTimeRef.current = null;
+        requestRef.current = null;
       }
     };
 
     requestRef.current = requestAnimationFrame(animate);
 
-    return () => cancelAnimationFrame(requestRef.current);
-  }, [value, displayValue]);
+    return () => {
+      if (requestRef.current !== null) {
+        cancelAnimationFrame(requestRef.current);
+        requestRef.current = null;
+      }
+    };
+  }, [value]);
 
-  const delta = value - previousValue.current;
+  useEffect(() => {
+    return () => {
+      if (badgeTimerRef.current) {
+        window.clearTimeout(badgeTimerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <span className="animated-number-container">
       {displayValue}
-      {delta !== 0 && (
-        <span key={value} className={`score-delta ${delta > 0 ? "positive" : "negative"}`}>
-          {delta > 0 ? `+${delta}` : delta}
+      {deltaBadge && deltaBadge.amount !== 0 && (
+        <span key={deltaBadge.id} className={`score-delta ${deltaBadge.amount > 0 ? "positive" : "negative"}`}>
+          {deltaBadge.amount > 0 ? `+${deltaBadge.amount}` : deltaBadge.amount}
         </span>
       )}
     </span>

@@ -138,7 +138,12 @@ export default function FinalRoundPanel({
 
               return (
                 <div className="final-wager-row" key={team.id}>
-                  <strong className="final-wager-team-col">{team.name}</strong>
+                  <strong className="final-wager-team-col">
+                    {team.name}
+                    {state.finalWagersSubmitted?.[team.id] && (
+                      <span className="final-phone-badge" title="Wager submitted from phone">📱</span>
+                    )}
+                  </strong>
 
                   {/* Q1 */}
                   <div className="final-wager-q-group">

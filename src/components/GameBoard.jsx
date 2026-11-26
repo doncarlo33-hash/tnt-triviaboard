@@ -7,11 +7,14 @@ export default React.memo(function GameBoard({
   displayCategoryIndex,
   updateState,
   importQuestionsSpreadsheet,
+  downloadSpreadsheetTemplate,
   importQuestionMediaFiles,
   showDisplayCategory,
   openQuestionModal,
   resetCategory,
   resetQuestion,
+  aiFillCategory,
+  aiFillingCategoryIndex,
 }) {
   return (
     <section className="panel panel-wide admin-workspace-panel">
@@ -21,6 +24,11 @@ export default React.memo(function GameBoard({
           <h2>Categories and Questions</h2>
         </div>
         <div className="hero-actions">
+          {downloadSpreadsheetTemplate && (
+            <button type="button" className="ghost-button" onClick={downloadSpreadsheetTemplate}>
+              📥 Template (.xlsx)
+            </button>
+          )}
           <label className="secondary-button file-label" htmlFor="questionSpreadsheet">📊 Import Spreadsheet</label>
           <input
             id="questionSpreadsheet"
@@ -90,6 +98,17 @@ export default React.memo(function GameBoard({
                 >
                   {displayCategoryIndex === categoryIndex ? "📺 Live on Display" : "Show Category"}
                 </button>
+                {aiFillCategory && (
+                  <button
+                    type="button"
+                    className="tiny-button ai-fill-btn"
+                    disabled={aiFillingCategoryIndex === categoryIndex}
+                    onClick={() => aiFillCategory(categoryIndex)}
+                    title="Generate 7 clues in your writing style for this category"
+                  >
+                    {aiFillingCategoryIndex === categoryIndex ? "⏳ Filling..." : "✨ AI Fill"}
+                  </button>
+                )}
                 {hasProgress && (
                   <button
                     type="button"
@@ -111,6 +130,7 @@ export default React.memo(function GameBoard({
             <div className="board-column-title">{category.title}</div>
             {category.questions.map((question, questionIndex) => {
               const hasPrompt = Boolean(question.text?.trim());
+              const hasNotes = Boolean(question.notes?.trim());
               const hasMedia = Boolean(question.imageUrl || question.audioUrl || question.videoUrl);
               const awardedCount = Array.isArray(question.awardedTeamIds) ? question.awardedTeamIds.length : 0;
               const canReset = question.answered || awardedCount > 0;
@@ -127,6 +147,7 @@ export default React.memo(function GameBoard({
                     </span>
                     <span className="question-cell-indicators">
                       {hasPrompt && <span className="cell-dot" title="Prompt ready" />}
+                      {hasNotes && <span className="cell-notes-tag" title="Host notes attached">📝</span>}
                       {hasMedia && <span className="cell-media-tag" title="Media attached">🎬</span>}
                       {awardedCount > 0 && <span className="cell-award-tag" title={`${awardedCount} team(s) awarded`}>✓{awardedCount}</span>}
                     </span>

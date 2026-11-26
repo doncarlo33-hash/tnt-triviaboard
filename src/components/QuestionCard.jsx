@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import { motion } from 'framer-motion';
 import { useMediaUrl } from '../utils/media.js';
 import { QUESTION_TIMER_SECONDS, DISPLAY_AWARD_TEAMS_PER_COLUMN } from '../config.js';
-import { formatTimer, numberOrZero } from '../utils/helpers.js';
+import { formatTimer, numberOrZero, computeRemainingSeconds } from '../utils/helpers.js';
 import { audioEngine } from '../utils/audio.js';
 import { getLeaderboardColumns } from './LeaderboardCard.jsx';
 
@@ -121,15 +121,18 @@ export default function QuestionCard({ title, subtitle, question, displayMode = 
   );
 }
 
-export function QuestionTimer({ timerKey }) {
-  const timerSeconds = useQuestionTimer(timerKey);
-  const pct = Math.max(0, Math.min(100, (timerSeconds / QUESTION_TIMER_SECONDS) * 100));
-  const statusClass = timerSeconds <= 10 ? " ending" : timerSeconds <= 25 ? " warning" : "";
+export function QuestionTimer({ timerKey, timerState = null, clockOffsetMs = 0, playTick = false }) {
+  const timerSeconds = useQuestionTimer(timerKey, timerState, clockOffsetMs, playTick);
+  const totalDuration = Math.max(1, numberOrZero(timerState?.timerDuration) || QUESTION_TIMER_SECONDS);
+  const pct = Math.max(0, Math.min(100, (timerSeconds / totalDuration) * 100));
+  const isPaused = Boolean(timerState && !timerState.timerRunning && timerSeconds > 0);
+  const statusClass = timerSeconds <= 10 ? " ending" : timerSeconds <= 25 ? " warning" : isPaused ? " paused" : "";
+  const label = isPaused ? "PAUSED" : timerSeconds === 0 ? "TIME'S UP" : "Time";
 
   return (
     <div className={`question-timer${statusClass}`}>
       <div className="question-timer-top">
-        <span>Time</span>
+        <span>{label}</span>
         <strong>{formatTimer(timerSeconds)}</strong>
       </div>
       <div className="question-timer-bar" aria-hidden="true">
@@ -139,30 +142,79 @@ export function QuestionTimer({ timerKey }) {
   );
 }
 
-export function useQuestionTimer(timerKey) {
-  const [secondsRemaining, setSecondsRemaining] = useState(QUESTION_TIMER_SECONDS);
+export function useQuestionTimer(timerKey, timerState = null, clockOffsetMs = 0, playTick = false) {
+  const getInitialSeconds = () => {
+    if (timerState) {
+      return computeRemainingSeconds(timerState, Date.now(), clockOffsetMs);
+    }
+    return QUESTION_TIMER_SECONDS;
+  };
+
+  const [secondsRemaining, setSecondsRemaining] = useState(getInitialSeconds);
+  const prevSecondRef = useRef(getInitialSeconds());
 
   useEffect(() => {
+    if (timerState) {
+      const nextInitial = computeRemainingSeconds(timerState, Date.now(), clockOffsetMs);
+      setSecondsRemaining(nextInitial);
+      prevSecondRef.current = nextInitial;
+
+      if (!timerState.timerRunning || nextInitial <= 0) {
+        return undefined;
+      }
+
+      const intervalId = window.setInterval(() => {
+        const next = computeRemainingSeconds(timerState, Date.now(), clockOffsetMs);
+        if (next !== prevSecondRef.current) {
+          if (playTick) {
+            if (next > 0 && next <= 10 && next < prevSecondRef.current) {
+              audioEngine.playLocal('tick', 0.5);
+            } else if (next === 0 && prevSecondRef.current > 0) {
+              audioEngine.playLocal('tick', 1.0);
+            }
+          }
+          prevSecondRef.current = next;
+          setSecondsRemaining(next);
+        }
+      }, 250);
+
+      return () => window.clearInterval(intervalId);
+    }
+
     if (!timerKey) {
       setSecondsRemaining(QUESTION_TIMER_SECONDS);
+      prevSecondRef.current = QUESTION_TIMER_SECONDS;
       return undefined;
     }
 
     setSecondsRemaining(QUESTION_TIMER_SECONDS);
+    prevSecondRef.current = QUESTION_TIMER_SECONDS;
     const intervalId = window.setInterval(() => {
       setSecondsRemaining((current) => {
         const next = Math.max(0, current - 1);
-        if (next > 0 && next <= 10) {
-          audioEngine.play('tick', 0.5);
-        } else if (next === 0 && current > 0) {
-          audioEngine.play('tick', 1.0);
+        if (playTick) {
+          if (next > 0 && next <= 10) {
+            audioEngine.playLocal('tick', 0.5);
+          } else if (next === 0 && current > 0) {
+            audioEngine.playLocal('tick', 1.0);
+          }
         }
+        prevSecondRef.current = next;
         return next;
       });
     }, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [timerKey]);
+  }, [
+    timerKey,
+    timerState?.timerDuration,
+    timerState?.timerRemaining,
+    timerState?.timerRunning,
+    timerState?.timerStartedAt,
+    timerState?.timerRestartKey,
+    clockOffsetMs,
+    playTick,
+  ]);
 
   return secondsRemaining;
 }
