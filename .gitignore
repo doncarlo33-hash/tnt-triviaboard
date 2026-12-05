@@ -2,5 +2,7 @@ node_modules/
 dist/
 dev-dist/
 .archive/
+.vercel
+.env*
 *.log
 .DS_Store
