@@ -261,7 +261,8 @@ export default function QuestionModal({
 }
 
 export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, submittedAnswers = {}, onApply, onRevoke, onSelectionChange, onClose, onNextUnasked, hasNextUnasked }) {
-  const { settings } = useSettings();
+  const { settings, serverAiConfigured } = useSettings();
+  const hasApiKey = Boolean(settings?.aiApiKey?.trim()) || serverAiConfigured;
   const [selectedTeamIds, setSelectedTeamIds] = useState([]);
   const [isAutoGrading, setIsAutoGrading] = useState(false);
   const [aiReasons, setAiReasons] = useState({});
@@ -309,7 +310,7 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
   }
 
   async function handleAutoGrade() {
-    if (!settings?.aiApiKey) {
+    if (!hasApiKey) {
       alert('Please configure your Gemini API Key in the Settings to use Auto-Grade.');
       return;
     }
@@ -453,11 +454,11 @@ export function AwardPanel({ title, buttonLabel, buttonClass, teams, question, s
 
 
 function InlineAiAuthorBar({ state, category, question, categoryIndex, questionIndex, updateState }) {
-  const { settings } = useSettings();
+  const { settings, serverAiConfigured } = useSettings();
+  const hasApiKey = Boolean(settings?.aiApiKey?.trim()) || serverAiConfigured;
   const [busyAction, setBusyAction] = useState('');
   const [factCheck, setFactCheck] = useState(null);
   const [error, setError] = useState(null);
-  const hasApiKey = Boolean(settings?.aiApiKey?.trim());
 
   useEffect(() => {
     setFactCheck(null);
@@ -613,7 +614,8 @@ function InlineAiAuthorBar({ state, category, question, categoryIndex, questionI
 }
 
 function AIVerificationPanel({ question }) {
-  const { settings } = useSettings();
+  const { settings, serverAiConfigured } = useSettings();
+  const hasApiKey = Boolean(settings?.aiApiKey?.trim()) || serverAiConfigured;
   const [guess, setGuess] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -638,7 +640,7 @@ function AIVerificationPanel({ question }) {
     <div className="final-team-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
         <strong>AI Answer Verification</strong>
-        {!settings.aiApiKey && <span className="double-tag used">API Key Required in Settings</span>}
+        {!hasApiKey && <span className="double-tag used">API Key Required in Settings</span>}
       </div>
       
       <div style={{ display: 'flex', gap: '8px' }}>
@@ -649,13 +651,13 @@ function AIVerificationPanel({ question }) {
           placeholder="Enter team's challenged answer..." 
           style={{ flex: 1 }}
           onKeyDown={e => e.key === 'Enter' && handleVerify()}
-          disabled={!settings.aiApiKey || loading}
+          disabled={!hasApiKey || loading}
         />
         <button 
           type="button" 
           className="primary-button" 
           onClick={handleVerify}
-          disabled={!settings.aiApiKey || loading || !guess.trim()}
+          disabled={!hasApiKey || loading || !guess.trim()}
           style={{ whiteSpace: 'nowrap' }}
         >
           {loading ? "Verifying..." : "Verify with AI"}

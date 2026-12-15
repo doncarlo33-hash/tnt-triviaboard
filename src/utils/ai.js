@@ -3,35 +3,49 @@ import { STANDARD_POINT_VALUES } from '../config.js';
 const GEMINI_MODEL = 'gemini-2.5-flash';
 
 async function callGemini(apiKey, prompt, { temperature = 0.7, maxOutputTokens = 2048, jsonMode = false } = {}) {
-  if (!apiKey) {
-    throw new Error('Gemini API Key is missing. Please configure it in the Settings panel.');
+  const manualKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+  let text = '';
+
+  if (manualKey) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(manualKey)}`;
+    const generationConfig = {
+      temperature,
+      maxOutputTokens,
+    };
+    if (jsonMode) {
+      generationConfig.responseMimeType = 'application/json';
+    }
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error?.message || `API Error: ${response.status} ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  } else {
+    const response = await fetch('/api/gemini', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, temperature, maxOutputTokens, jsonMode }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || `API Error: ${response.status} ${response.statusText}`);
+    }
+    text = data.text || '';
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
-  const generationConfig = {
-    temperature,
-    maxOutputTokens,
-  };
-  if (jsonMode) {
-    generationConfig.responseMimeType = 'application/json';
-  }
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error?.message || `API Error: ${response.status} ${response.statusText}`);
-  }
-
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) {
     throw new Error('Invalid response format from Gemini API.');
   }

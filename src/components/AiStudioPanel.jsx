@@ -37,7 +37,7 @@ const THEME_PRESETS = [
 ];
 
 export default function AiStudioPanel({ state, updateState, onOpenSettings, onSwitchToBoard }) {
-  const { settings } = useSettings();
+  const { settings, serverAiConfigured } = useSettings();
   const [studioData, setStudioData] = useState(() => loadAiStudioData());
   const [activeTab, setActiveTab] = useState('generate');
 
@@ -66,7 +66,7 @@ export default function AiStudioPanel({ state, updateState, onOpenSettings, onSw
   studioDataRef.current = studioData;
 
   const stats = useMemo(() => getArchiveStats(studioData.archive), [studioData.archive]);
-  const hasApiKey = Boolean(settings?.aiApiKey?.trim());
+  const hasApiKey = Boolean(settings?.aiApiKey?.trim()) || serverAiConfigured;
   const canLinkFolder = useMemo(() => supportsDirectoryPicker(), []);
   const filteredArchive = useMemo(() => {
     const q = archiveSearch.trim().toLowerCase();

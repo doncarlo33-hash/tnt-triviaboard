@@ -54,7 +54,7 @@ export default function App() {
 function HostOrDisplayApp({ isDisplayScreen }) {
   const isPlayerScreen = false;
   const [state, setState] = useState(() => loadState(STORAGE_KEY));
-  const { settings } = useSettings();
+  const { settings, serverAiConfigured } = useSettings();
   const [modalQuestion, setModalQuestion] = useState(null);
   const [adminView, setAdminView] = useState("board");
   const [finalAdminQuestionIndex, setFinalAdminQuestionIndex] = useState(0);
@@ -905,7 +905,7 @@ function HostOrDisplayApp({ isDisplayScreen }) {
   }
 
   async function handleAiFillCategory(categoryIndex) {
-    if (!settings?.aiApiKey?.trim()) {
+    if (!settings?.aiApiKey?.trim() && !serverAiConfigured) {
       window.alert('Please add your Google Gemini API Key in Settings first.');
       setAdminView('settings');
       return;

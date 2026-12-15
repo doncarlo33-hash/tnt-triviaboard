@@ -113,6 +113,7 @@ const settingsChannel = typeof window !== 'undefined' && typeof BroadcastChannel
 
 export const useSettings = create((set) => ({
   settings: loadSettings(),
+  serverAiConfigured: false,
   updateSettings: (newSettings) => {
     set((current) => {
       const nextSettings = mergeSettings({
@@ -156,6 +157,16 @@ if (typeof window !== 'undefined') {
       applyThemeToBody(nextSettings.theme);
     } catch (error) {}
   });
+
+  // Check whether the server (/api/gemini) has GEMINI_API_KEY configured
+  fetch('/api/gemini', { cache: 'no-store' })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (data?.configured) {
+        useSettings.setState({ serverAiConfigured: true });
+      }
+    })
+    .catch(() => {});
 }
 
 export { applyThemeToBody, ALL_THEME_CLASSES };

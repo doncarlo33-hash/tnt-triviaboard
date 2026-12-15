@@ -95,7 +95,7 @@ function ThemeCard({ theme, selected, onSelect }) {
 }
 
 export default function SettingsPanel({ updateState, allowSelfRegister = false }) {
-  const { settings, updateSettings } = useSettings();
+  const { settings, updateSettings, serverAiConfigured } = useSettings();
   const social = { ...DEFAULT_SOCIAL_MEDIA, ...(settings.socialMedia || {}) };
 
   function updateSocial(patch) {
@@ -360,12 +360,20 @@ export default function SettingsPanel({ updateState, allowSelfRegister = false }
 
         <div className="settings-group">
           <h3>AI Verification</h3>
-          <p style={{ color: 'var(--ink-soft)', fontSize: '0.85rem', margin: '4px 0 16px' }}>
-            Enter your Google Gemini API key to enable AI answer verification in the question panel.
-          </p>
+          {serverAiConfigured ? (
+            <p style={{ color: '#4ade80', fontSize: '0.85rem', margin: '4px 0 12px', fontWeight: 600 }}>
+              ✓ Server Gemini API key is configured — AI features work automatically without entering a key here.
+            </p>
+          ) : (
+            <p style={{ color: 'var(--ink-soft)', fontSize: '0.85rem', margin: '4px 0 16px' }}>
+              Enter your Google Gemini API key to enable AI answer verification and AI Studio, or configure <code>GEMINI_API_KEY</code> in <code>.env.local</code> / Vercel Environment Variables.
+            </p>
+          )}
           <div style={{ display: 'grid', gap: '12px', marginTop: '12px', maxWidth: '400px' }}>
             <label className="final-question-editor">
-              <span className="mini-label">Google Gemini API Key</span>
+              <span className="mini-label">
+                {serverAiConfigured ? 'Google Gemini API Key (Optional Override)' : 'Google Gemini API Key'}
+              </span>
               <input 
                 type="password" 
                 autoComplete="new-password"
@@ -374,7 +382,7 @@ export default function SettingsPanel({ updateState, allowSelfRegister = false }
                 data-1p-ignore="true"
                 value={settings.aiApiKey || ''} 
                 onChange={e => updateSettings({ aiApiKey: e.target.value })} 
-                placeholder="AIzaSy..." 
+                placeholder={serverAiConfigured ? 'Using server key (leave blank)' : 'AIzaSy...'} 
               />
             </label>
           </div>
