@@ -154,8 +154,25 @@ export function normalizeSpreadsheetRow(row) {
       "",
   ).trim();
 
-  if (!categoryRaw && !String(row.Final || row.final || "").trim()) {
+  const tieBreakerCol = String(
+    row["Tie Breaker"] ||
+      row["tie breaker"] ||
+      row["Tie-Breaker"] ||
+      row["tie-breaker"] ||
+      row.TieBreaker ||
+      row.tieBreaker ||
+      "",
+  ).trim();
+
+  if (!categoryRaw && !String(row.Final || row.final || "").trim() && !tieBreakerCol) {
     return null;
+  }
+
+  if (
+    /^(tb|tie[\s_-]*breaker(\s*\d*)?)$/i.test(categoryRaw) ||
+    /^(1|true|yes|x|tb|tie[\s_-]*breaker)$/i.test(tieBreakerCol)
+  ) {
+    return { kind: "tieBreaker", title: title || categoryTitle || "Tie Breaker", prompt, answer, notes };
   }
 
   if (/^f(inal)?\s*1$/i.test(categoryRaw) || String(row.Final || row.final).trim() === "1") {
@@ -334,6 +351,36 @@ export function computeTieBreakerResults(tieBreaker, teams = []) {
     target,
     entries,
     winnerTeamId: winner ? winner.teamId : null,
+  };
+}
+
+export function getFirstPlaceTiedTeams(teams = []) {
+  const teamList = Array.isArray(teams) ? teams : [];
+  if (teamList.length < 2) {
+    return { isTied: false, topTotal: 0, topTb: 0, tiedTeams: [] };
+  }
+
+  const normalized = teamList
+    .map((team) => ({
+      ...team,
+      total: typeof team.total === "number" ? team.total : getTeamTotal(team),
+      tb: numberOrZero(team.tb),
+    }))
+    .sort((a, b) => b.total - a.total || b.tb - a.tb || a.name.localeCompare(b.name));
+
+  const topTotal = normalized[0].total;
+  const topTb = normalized[0].tb;
+  const tiedTeams = normalized.filter((team) => team.total === topTotal && team.tb === topTb);
+
+  // Only treat as an active tie when at least two teams share 1st place and scores exist
+  const hasAnyScore = normalized.some((team) => team.total !== 0 || team.tb !== 0);
+  const isTied = tiedTeams.length >= 2 && hasAnyScore;
+
+  return {
+    isTied,
+    topTotal,
+    topTb,
+    tiedTeams: isTied ? tiedTeams : [],
   };
 }
 

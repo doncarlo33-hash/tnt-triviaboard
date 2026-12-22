@@ -1,14 +1,22 @@
 import { useState } from 'react';
-import { computeTieBreakerResults, numberOrZero } from '../utils/helpers.js';
+import { computeTieBreakerResults, getFirstPlaceTiedTeams, getTeamTotal, numberOrZero } from '../utils/helpers.js';
 import { createDefaultTieBreaker } from '../utils/state.js';
 
 function getTopTiedTeamIds(teams) {
   if (!Array.isArray(teams) || teams.length < 2) {
     return teams.map((t) => t.id);
   }
+  const ranked = [...teams]
+    .map((team) => ({
+      ...team,
+      total: typeof team.total === 'number' ? team.total : getTeamTotal(team),
+      tb: numberOrZero(team.tb),
+    }))
+    .sort((a, b) => b.total - a.total || b.tb - a.tb || a.name.localeCompare(b.name));
+
   const groups = new Map();
-  teams.forEach((team) => {
-    const key = `${team.total}:${numberOrZero(team.tb)}`;
+  ranked.forEach((team) => {
+    const key = `${team.total}:${team.tb}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(team.id);
   });
@@ -17,7 +25,7 @@ function getTopTiedTeamIds(teams) {
       return ids;
     }
   }
-  return teams.slice(0, 2).map((t) => t.id);
+  return ranked.slice(0, 2).map((t) => t.id);
 }
 
 export default function TieBreakerModal({ state, updateState, onShowOnDisplay, onClose }) {
@@ -26,6 +34,14 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
   const results = computeTieBreakerResults(tieBreaker, state.teams);
   const selectedIds = tieBreaker.teamIds || [];
   const topTiedIds = getTopTiedTeamIds(state.teams);
+  const firstPlaceTie = getFirstPlaceTiedTeams(state.teams);
+  const rankedTeams = [...state.teams]
+    .map((team) => ({
+      ...team,
+      total: typeof team.total === 'number' ? team.total : getTeamTotal(team),
+      tb: numberOrZero(team.tb),
+    }))
+    .sort((a, b) => b.total - a.total || b.tb - a.tb || a.name.localeCompare(b.name));
 
   const toggleTeam = (teamId) => {
     updateState((draft) => {
@@ -74,6 +90,19 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
     setAwardedNotice(`Awarded +1 TB to ${names}`);
   };
 
+  const awardTeamTieBreakerPoint = (teamId, teamName) => {
+    updateState((draft) => {
+      const team = draft.teams.find((t) => t.id === teamId);
+      if (team) {
+        team.tb = numberOrZero(team.tb) + 1;
+      }
+      if (!draft.tieBreaker) draft.tieBreaker = createDefaultTieBreaker();
+      draft.tieBreaker.winnerTeamId = teamId;
+      return draft;
+    });
+    setAwardedNotice(`Awarded +1 TB to ${teamName}`);
+  };
+
   const clearTieBreaker = () => {
     setAwardedNotice("");
     updateState((draft) => {
@@ -94,7 +123,7 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
         <div className="question-modal-header">
           <div>
             <p className="section-label">Tie-Breaker Controls</p>
-            <h2>⚖️ Numeric Tie-Breaker</h2>
+            <h2>⚖️ Tie-Breaker</h2>
           </div>
           <div className="hero-actions">
             <button type="button" className="primary-button" onClick={onShowOnDisplay}>
@@ -105,6 +134,38 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
             </button>
           </div>
         </div>
+
+        {firstPlaceTie.isTied && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '10px 14px',
+              marginBottom: '12px',
+              borderRadius: '10px',
+              background: 'rgba(245, 158, 11, 0.16)',
+              border: '1px solid rgba(245, 158, 11, 0.55)',
+            }}
+          >
+            <span style={{ fontWeight: 600 }}>
+              ⚠️ 1st Place Tie ({firstPlaceTie.topTotal} pts): {firstPlaceTie.tiedTeams.map((t) => t.name).join(' vs. ')}
+            </span>
+            <button
+              type="button"
+              className="tiny-button primary-button"
+              onClick={() => updateState((draft) => {
+                if (!draft.tieBreaker) draft.tieBreaker = createDefaultTieBreaker();
+                draft.tieBreaker.teamIds = firstPlaceTie.tiedTeams.map((t) => t.id);
+                return draft;
+              })}
+            >
+              Select 1st-Place Tied Teams
+            </button>
+          </div>
+        )}
 
         <div className="tiebreaker-modal-grid">
           <div className="final-team-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -127,12 +188,11 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '12px', alignItems: 'end' }}>
               <label className="final-question-editor">
-                <span className="mini-label">Official Target Number</span>
+                <span className="mini-label">Official Answer / Target Number</span>
                 <input
                   type="text"
-                  inputMode="decimal"
                   value={tieBreaker.targetAnswer}
-                  placeholder="e.g. 1889"
+                  placeholder="e.g. 1889 (or text answer)"
                   onChange={(e) => {
                     const val = e.target.value;
                     updateState((draft) => {
@@ -184,7 +244,7 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
             </div>
 
             <div className="tiebreaker-chip-list">
-              {state.teams.map((team) => {
+              {rankedTeams.map((team) => {
                 const isSelected = selectedIds.includes(team.id);
                 return (
                   <button
@@ -193,7 +253,7 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
                     className={`tiny-button${isSelected ? ' primary-button' : ''}`}
                     onClick={() => toggleTeam(team.id)}
                   >
-                    {team.name} ({team.total})
+                    {team.name} ({team.total}{team.tb > 0 ? ` • TB ${team.tb}` : ''})
                   </button>
                 );
               })}
@@ -222,21 +282,30 @@ export default function TieBreakerModal({ state, updateState, onShowOnDisplay, o
                       <span className="helper-text">Off by {Number(entry.diff.toFixed(4))}</span>
                     )}
                   </div>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={entry.rawGuess}
-                    placeholder="Guess..."
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateState((draft) => {
-                        if (!draft.tieBreaker) draft.tieBreaker = createDefaultTieBreaker();
-                        if (!draft.tieBreaker.guesses) draft.tieBreaker.guesses = {};
-                        draft.tieBreaker.guesses[entry.teamId] = val;
-                        return draft;
-                      }, { coalesceKey: `tb-guess-${entry.teamId}` });
-                    }}
-                  />
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      value={entry.rawGuess}
+                      placeholder="Guess..."
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateState((draft) => {
+                          if (!draft.tieBreaker) draft.tieBreaker = createDefaultTieBreaker();
+                          if (!draft.tieBreaker.guesses) draft.tieBreaker.guesses = {};
+                          draft.tieBreaker.guesses[entry.teamId] = val;
+                          return draft;
+                        }, { coalesceKey: `tb-guess-${entry.teamId}` });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="tiny-button"
+                      title={`Award +1 Tie-Breaker win to ${entry.name}`}
+                      onClick={() => awardTeamTieBreakerPoint(entry.teamId, entry.name)}
+                    >
+                      +1 TB
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

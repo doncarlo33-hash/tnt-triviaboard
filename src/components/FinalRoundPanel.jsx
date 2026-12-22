@@ -9,6 +9,8 @@ export default function FinalRoundPanel({
   applyFinalResults,
   selectedQuestionIndex,
   setSelectedQuestionIndex,
+  firstPlaceTie,
+  onOpenTieBreaker,
 }) {
   const question = state.finalRound.questions[selectedQuestionIndex] || state.finalRound.questions[0];
   const questionIndex = state.finalRound.questions.indexOf(question);
@@ -23,6 +25,13 @@ export default function FinalRoundPanel({
           <h2>Wagers and Results</h2>
         </div>
         <div className="hero-actions">
+          <button
+            type="button"
+            className={firstPlaceTie?.isTied ? "primary-button" : "ghost-button"}
+            onClick={() => onOpenTieBreaker?.(firstPlaceTie?.isTied ? firstPlaceTie.tiedTeams.map((t) => t.id) : null)}
+          >
+            {firstPlaceTie?.isTied ? "⚖️ Break 1st-Place Tie" : "⚖️ Tie-Breaker"}
+          </button>
           <button 
             type="button" 
             className="secondary-button" 
@@ -39,6 +48,39 @@ export default function FinalRoundPanel({
           </button>
         </div>
       </div>
+
+      {firstPlaceTie?.isTied && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            padding: '12px 16px',
+            marginBottom: '16px',
+            borderRadius: '12px',
+            background: 'rgba(245, 158, 11, 0.16)',
+            border: '1px solid rgba(245, 158, 11, 0.6)',
+          }}
+        >
+          <div>
+            <strong style={{ color: '#fbbf24', display: 'block' }}>
+              ⚠️ Tie for 1st Place! ({firstPlaceTie.topTotal} pts)
+            </strong>
+            <span style={{ fontSize: '0.9rem' }}>
+              {firstPlaceTie.tiedTeams.map((t) => t.name).join(' vs. ')} — resolve with a tie-breaker before End of Game.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => onOpenTieBreaker?.(firstPlaceTie.tiedTeams.map((t) => t.id))}
+          >
+            ⚖️ Launch Tie-Breaker
+          </button>
+        </div>
+      )}
 
       <div className="final-round final-round-admin">
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useRef, useState, useCallback } from "react";
 import { STORAGE_KEY, QUESTION_TIMER_SECONDS } from './config.js';
-import { getScreenMode, numberOrZero, getTeamTotal, getClampedFinalWagerPair, parseQuestionRows, getQuestionMediaTarget, computeRemainingSeconds, updateFinalWager } from './utils/helpers.js';
+import { getScreenMode, numberOrZero, getTeamTotal, getClampedFinalWagerPair, parseQuestionRows, getQuestionMediaTarget, computeRemainingSeconds, updateFinalWager, getFirstPlaceTiedTeams } from './utils/helpers.js';
 import { createDefaultState, normalizeState, loadState, getCurrentCategoryIndex, getActiveQuestion, getRankedTeams, createTeam, createDefaultTieBreaker } from './utils/state.js';
 import { saveMediaFile, inlineGameMediaRefs, storeInlineGameMediaRefs } from './utils/media.js';
 import { audioEngine } from './utils/audio.js';
@@ -62,6 +62,7 @@ function HostOrDisplayApp({ isDisplayScreen }) {
   const [showHotkeyGuide, setShowHotkeyGuide] = useState(false);
   const [showHostQR, setShowHostQR] = useState(false);
   const [showTieBreakerModal, setShowTieBreakerModal] = useState(false);
+  const [tieAlertContext, setTieAlertContext] = useState(null); // null | 'final' | 'endGame'
   const [aiFillingCategoryIndex, setAiFillingCategoryIndex] = useState(null);
   const [undoCount, setUndoCount] = useState(0);
   const undoStackRef = useRef([]);
@@ -172,6 +173,7 @@ function HostOrDisplayApp({ isDisplayScreen }) {
   const [broadcastRoomId, setBroadcastRoomId] = useState(null);
 
   const rankedTeams = useMemo(() => getRankedTeams(state.teams), [state.teams]);
+  const firstPlaceTie = useMemo(() => getFirstPlaceTiedTeams(rankedTeams), [rankedTeams]);
   const currentCategoryIndex = useMemo(() => getCurrentCategoryIndex(state.categories), [state.categories]);
   const activeQuestion = useMemo(() => getActiveQuestion(state), [state.activeQuestion, state.categories, state.finalRound.questions]);
 
@@ -343,6 +345,18 @@ function HostOrDisplayApp({ isDisplayScreen }) {
             return;
           }
 
+          if (entry.kind === "tieBreaker") {
+            if (!draft.tieBreaker) {
+              draft.tieBreaker = createDefaultTieBreaker();
+            }
+            draft.tieBreaker.prompt = entry.prompt || draft.tieBreaker.prompt;
+            draft.tieBreaker.targetAnswer = entry.answer || draft.tieBreaker.targetAnswer;
+            draft.tieBreaker.guesses = {};
+            draft.tieBreaker.revealResult = false;
+            draft.tieBreaker.winnerTeamId = null;
+            return;
+          }
+
           const category = draft.categories[entry.categoryIndex];
           if (category && entry.categoryTitle) {
             category.title = entry.categoryTitle;
@@ -439,6 +453,7 @@ function HostOrDisplayApp({ isDisplayScreen }) {
       }
       rows.push({ Category: "Final 1", Value: "", "Category Title": "Final Category 1", Prompt: "", Answer: "", Notes: "" });
       rows.push({ Category: "Final 2", Value: "", "Category Title": "Final Category 2", Prompt: "", Answer: "", Notes: "" });
+      rows.push({ Category: "Tie Breaker", Value: "", "Category Title": "Tie Breaker", Prompt: "", Answer: "", Notes: "" });
 
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -895,6 +910,32 @@ function HostOrDisplayApp({ isDisplayScreen }) {
     });
   }
 
+  function openTieBreakerModal(preselectTeamIds = null) {
+    const idsToSelect = Array.isArray(preselectTeamIds) && preselectTeamIds.length > 0
+      ? preselectTeamIds
+      : ((!state.tieBreaker?.teamIds || state.tieBreaker.teamIds.length === 0) && firstPlaceTie.isTied
+          ? firstPlaceTie.tiedTeams.map((t) => t.id)
+          : null);
+
+    if (idsToSelect) {
+      updateState((draft) => {
+        if (!draft.tieBreaker) draft.tieBreaker = createDefaultTieBreaker();
+        draft.tieBreaker.teamIds = idsToSelect;
+        return draft;
+      });
+    }
+    setTieAlertContext(null);
+    setShowTieBreakerModal(true);
+  }
+
+  function handleEndOfGameClick() {
+    if (firstPlaceTie.isTied) {
+      setTieAlertContext("endGame");
+      return;
+    }
+    showEndGameOnDisplay();
+  }
+
   function showTieBreakerOnDisplay() {
     updateState((draft) => {
       draft.activeQuestion = null;
@@ -1064,9 +1105,23 @@ function HostOrDisplayApp({ isDisplayScreen }) {
   }
 
   function applyFinalResults(questionIndex) {
+    const question = state.finalRound.questions[questionIndex];
+    if (!question) {
+      return;
+    }
+
+    const projectedTeams = state.teams.map((team) => {
+      const wagerPair = getClampedFinalWagerPair(state.finalRound, team);
+      const wager = wagerPair[questionIndex];
+      const delta = question.correctTeamIds.includes(team.id) ? wager : wager * -1;
+      return questionIndex === 0
+        ? { ...team, f1: delta }
+        : { ...team, f2: delta };
+    });
+
     updateState((draft) => {
-      const question = draft.finalRound.questions[questionIndex];
-      if (!question) {
+      const draftQuestion = draft.finalRound.questions[questionIndex];
+      if (!draftQuestion) {
         return draft;
       }
 
@@ -1076,7 +1131,7 @@ function HostOrDisplayApp({ isDisplayScreen }) {
           entry.wagers[team.id] = wagerPair[index];
         });
         const wager = wagerPair[questionIndex];
-        const delta = question.correctTeamIds.includes(team.id) ? wager : wager * -1;
+        const delta = draftQuestion.correctTeamIds.includes(team.id) ? wager : wager * -1;
         if (questionIndex === 0) {
           team.f1 = delta;
         } else {
@@ -1085,6 +1140,10 @@ function HostOrDisplayApp({ isDisplayScreen }) {
       });
       return draft;
     });
+
+    if (questionIndex === 1 && getFirstPlaceTiedTeams(projectedTeams).isTied) {
+      setTieAlertContext("final");
+    }
   }
 
   if (isDisplayScreen) {
@@ -1282,7 +1341,7 @@ function HostOrDisplayApp({ isDisplayScreen }) {
                 draft.allowSelfRegister = !draft.allowSelfRegister;
                 return draft;
               })}
-              onOpenTieBreaker={() => setShowTieBreakerModal(true)}
+              onOpenTieBreaker={() => openTieBreakerModal()}
               fullscreen
             />
           ) : adminView === "final" ? (
@@ -1293,6 +1352,8 @@ function HostOrDisplayApp({ isDisplayScreen }) {
               applyFinalResults={applyFinalResults}
               selectedQuestionIndex={finalAdminQuestionIndex}
               setSelectedQuestionIndex={setFinalAdminQuestionIndex}
+              firstPlaceTie={firstPlaceTie}
+              onOpenTieBreaker={openTieBreakerModal}
             />
           ) : adminView === "aiStudio" ? (
             <Suspense fallback={LoadingFallback}>
@@ -1391,14 +1452,15 @@ function HostOrDisplayApp({ isDisplayScreen }) {
                     Final Round Instructions
                   </button>
                   <button
-                    className="ghost-button"
-                    onClick={() => setShowTieBreakerModal(true)}
+                    className={firstPlaceTie.isTied ? "primary-button" : "ghost-button"}
+                    onClick={() => openTieBreakerModal()}
+                    title={firstPlaceTie.isTied ? `Tie for 1st Place: ${firstPlaceTie.tiedTeams.map((t) => t.name).join(' vs. ')}` : 'Open Tie-Breaker controls'}
                   >
-                    ⚖️ Tie-Breaker
+                    {firstPlaceTie.isTied ? "⚖️ Tie-Breaker (1st Place Tie!)" : "⚖️ Tie-Breaker"}
                   </button>
                   <button
                     className="ghost-button"
-                    onClick={showEndGameOnDisplay}
+                    onClick={handleEndOfGameClick}
                   >
                     End of Game
                   </button>
@@ -1493,6 +1555,72 @@ function HostOrDisplayApp({ isDisplayScreen }) {
         )}
         
         <Suspense fallback={null}>
+          {tieAlertContext && firstPlaceTie.isTied && (
+            <div className="modal-backdrop" onClick={() => setTieAlertContext(null)}>
+              <div
+                className="question-modal-card"
+                style={{ maxWidth: '520px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="question-modal-header">
+                  <div>
+                    <p className="section-label" style={{ color: '#fbbf24' }}>First-Place Tie Detected</p>
+                    <h2>⚖️ Tie for 1st Place!</h2>
+                  </div>
+                </div>
+                <p style={{ margin: '0 0 12px', lineHeight: 1.5 }}>
+                  {tieAlertContext === 'endGame'
+                    ? 'There is currently a tie for 1st place before ending the game:'
+                    : 'After the final two questions, there is a tie for 1st place:'}
+                </p>
+                <div
+                  className="final-team-card"
+                  style={{
+                    marginBottom: '16px',
+                    border: '1px solid rgba(245, 158, 11, 0.5)',
+                    background: 'rgba(245, 158, 11, 0.12)',
+                  }}
+                >
+                  <strong style={{ display: 'block', fontSize: '1.05rem', marginBottom: '4px' }}>
+                    {firstPlaceTie.tiedTeams.map((t) => t.name).join('  vs.  ')}
+                  </strong>
+                  <span style={{ color: 'var(--ink-soft)', fontSize: '0.9rem' }}>
+                    Tied at <strong>{firstPlaceTie.topTotal} pts</strong>
+                    {firstPlaceTie.topTb > 0 ? ` (TB: ${firstPlaceTie.topTb})` : ''}
+                  </span>
+                </div>
+                <div className="hero-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => openTieBreakerModal(firstPlaceTie.tiedTeams.map((t) => t.id))}
+                  >
+                    ⚖️ Open Tie-Breaker
+                  </button>
+                  {tieAlertContext === 'endGame' ? (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setTieAlertContext(null);
+                        showEndGameOnDisplay();
+                      }}
+                    >
+                      End Game Anyway
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => setTieAlertContext(null)}
+                  >
+                    {tieAlertContext === 'endGame' ? 'Cancel' : 'Dismiss'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {showTieBreakerModal && (
             <TieBreakerModal
               state={{ ...state, teams: rankedTeams }}
