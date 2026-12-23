@@ -29,6 +29,7 @@ const SettingsPanel = lazy(() => import('./components/SettingsPanel.jsx'));
 const AudioSetupModal = lazy(() => import('./components/AudioSetupModal.jsx'));
 const HotkeyGuide = lazy(() => import('./components/HotkeyGuide.jsx'));
 const TieBreakerModal = lazy(() => import('./components/TieBreakerModal.jsx'));
+const PublishLeaderboardModal = lazy(() => import('./components/PublishLeaderboardModal.jsx'));
 const AiStudioPanel = lazy(() => import('./components/AiStudioPanel.jsx'));
 
 const LoadingFallback = (
@@ -62,6 +63,7 @@ function HostOrDisplayApp({ isDisplayScreen }) {
   const [showHotkeyGuide, setShowHotkeyGuide] = useState(false);
   const [showHostQR, setShowHostQR] = useState(false);
   const [showTieBreakerModal, setShowTieBreakerModal] = useState(false);
+  const [showPublishLeaderboardModal, setShowPublishLeaderboardModal] = useState(false);
   const [tieAlertContext, setTieAlertContext] = useState(null); // null | 'final' | 'endGame'
   const [aiFillingCategoryIndex, setAiFillingCategoryIndex] = useState(null);
   const [undoCount, setUndoCount] = useState(0);
@@ -1470,6 +1472,12 @@ function HostOrDisplayApp({ isDisplayScreen }) {
                   >
                     Post Game Recap
                   </button>
+                  <button
+                    className={state.displayView === "endGame" || state.displayView === "recap" ? "primary-button" : "secondary-button"}
+                    onClick={() => setShowPublishLeaderboardModal(true)}
+                  >
+                    🌐 Publish Scores to Website Leaderboard
+                  </button>
                 </div>
               </div>
 
@@ -1627,6 +1635,13 @@ function HostOrDisplayApp({ isDisplayScreen }) {
               updateState={updateState}
               onShowOnDisplay={showTieBreakerOnDisplay}
               onClose={() => setShowTieBreakerModal(false)}
+            />
+          )}
+          {showPublishLeaderboardModal && (
+            <PublishLeaderboardModal
+              state={state}
+              rankedTeams={rankedTeams}
+              onClose={() => setShowPublishLeaderboardModal(false)}
             />
           )}
           {showAudioSetup && (

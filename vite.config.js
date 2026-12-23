@@ -199,6 +199,114 @@ function geminiProxy(env) {
   };
 }
 
+/**
+ * Local dev/preview proxy for /api/publish-leaderboard so LAGNIAPPE_TRIVIA_API_KEY
+ * in .env.local works identically to api/publish-leaderboard.js on Vercel.
+ */
+function leaderboardPublishProxy(env) {
+  const UPSTREAM_URL = 'https://www.lagniappekc.com/api/trivia/report-game';
+
+  function attachMiddleware(middlewares) {
+    middlewares.use((req, res, next) => {
+      if (req.url !== '/api/publish-leaderboard') return next();
+
+      const apiKey = (env.LAGNIAPPE_TRIVIA_API_KEY || process.env.LAGNIAPPE_TRIVIA_API_KEY || '').trim();
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+
+      if (req.method === 'GET') {
+        res.statusCode = 200;
+        return res.end(JSON.stringify({ configured: Boolean(apiKey) }));
+      }
+
+      if (req.method !== 'POST') {
+        res.statusCode = 405;
+        return res.end(JSON.stringify({ error: 'Method not allowed' }));
+      }
+
+      if (!apiKey) {
+        res.statusCode = 503;
+        return res.end(JSON.stringify({
+          error: 'LAGNIAPPE_TRIVIA_API_KEY is not configured on the server. Add it to .env.local (or Vercel Environment Variables).',
+        }));
+      }
+
+      let rawBody = '';
+      req.on('data', (chunk) => { rawBody += chunk; });
+      req.on('end', async () => {
+        try {
+          const body = JSON.parse(rawBody || '{}');
+          if (!body.gameId || !body.eventDate || !body.venue || !Array.isArray(body.standings) || body.standings.length === 0) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ error: 'Missing required fields: gameId, eventDate, venue, and standings.' }));
+          }
+
+          const payload = {
+            gameId: String(body.gameId).trim(),
+            eventDate: String(body.eventDate).trim(),
+            venue: String(body.venue).trim(),
+            jackpot: typeof body.jackpot === 'string' ? body.jackpot.trim() : '',
+            playerCount: Number.isFinite(Number(body.playerCount)) ? Math.max(0, Math.round(Number(body.playerCount))) : 0,
+            categories: Array.isArray(body.categories)
+              ? body.categories.map((c) => String(c || '').trim()).filter(Boolean)
+              : [],
+            standings: body.standings.map((entry, idx) => ({
+              teamName: String(entry?.teamName || `Team ${idx + 1}`).trim(),
+              score: Number.isFinite(Number(entry?.score)) ? Number(entry.score) : 0,
+              rank: Number.isFinite(Number(entry?.rank)) ? Number(entry.rank) : idx + 1,
+            })),
+          };
+
+          const upstream = await fetch(UPSTREAM_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Trivia-Api-Key': apiKey,
+            },
+            body: JSON.stringify(payload),
+          });
+
+          const rawText = await upstream.text();
+          let parsed = null;
+          try {
+            parsed = rawText ? JSON.parse(rawText) : null;
+          } catch {
+            parsed = null;
+          }
+
+          if (!upstream.ok) {
+            res.statusCode = upstream.status;
+            return res.end(JSON.stringify({
+              error: parsed?.error || parsed?.message || rawText || `Website API error: ${upstream.status} ${upstream.statusText}`,
+            }));
+          }
+
+          res.statusCode = 200;
+          res.end(JSON.stringify({
+            ok: true,
+            gameId: payload.gameId,
+            leaderboardUrl: 'https://www.lagniappekc.com/tnt-trivia/leaderboard/',
+            upstream: parsed || { message: rawText || 'Published' },
+          }));
+        } catch (err) {
+          res.statusCode = 502;
+          res.end(JSON.stringify({ error: err?.message || 'Failed to reach lagniappekc.com leaderboard API.' }));
+        }
+      });
+    });
+  }
+
+  return {
+    name: 'leaderboard-publish-proxy',
+    configureServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
@@ -221,6 +329,7 @@ export default defineConfig(({ mode }) => {
   plugins: [
     triviaRelay(),
     geminiProxy(env),
+    leaderboardPublishProxy(env),
     react(),
     VitePWA({
       registerType: 'autoUpdate',
