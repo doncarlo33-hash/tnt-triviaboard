@@ -4636,3 +4636,26 @@ html.theme-transitioning::view-transition-new(root) {
   color: #fde68a;
   font-variant-numeric: tabular-nums;
 }
+
+/* Compact column tuning when round-by-round breakdown is shown beside the Game Board */
+.display-sidebar .leaderboard-breakdown-header-row,
+.display-sidebar .leaderboard-breakdown-row {
+  grid-template-columns: clamp(32px, 2.8vw, 44px) minmax(110px, 1.9fr) repeat(6, minmax(40px, 0.65fr)) minmax(66px, 0.85fr);
+  gap: clamp(4px, 0.5vw, 8px);
+  padding-left: clamp(8px, 0.8vw, 12px);
+  padding-right: clamp(8px, 0.8vw, 12px);
+}
+
+.display-sidebar .leaderboard-breakdown-table.has-finals .leaderboard-breakdown-header-row,
+.display-sidebar .leaderboard-breakdown-table.has-finals .leaderboard-breakdown-row {
+  grid-template-columns: clamp(30px, 2.5vw, 40px) minmax(100px, 1.7fr) repeat(8, minmax(36px, 0.58fr)) minmax(60px, 0.8fr);
+}
+
+.display-sidebar .lb-round-cell {
+  font-size: clamp(0.78rem, 1.05vw, 1.05rem);
+  padding: clamp(4px, 0.55vh, 6px) 2px;
+}
+
+.display-sidebar .lb-total-cell {
+  font-size: clamp(0.98rem, 1.4vw, 1.4rem);
+}
