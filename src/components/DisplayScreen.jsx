@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { OPENING_EXPLOSION_LEAD_SECONDS } from '../config.js';
+import { OPENING_EXPLOSION_LEAD_SECONDS, LOGO_SRC, NAME_LOGO_SRC } from '../config.js';
 import { useSettings, applyThemeToBody } from '../settingsStore.js';
 import { useMediaUrl } from '../utils/media.js';
 import { useRemoteClient } from '../utils/remote.js';
@@ -32,6 +32,8 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   const { settings } = useSettings();
   
 
+  const resolvedLogoSrc = useMediaUrl(settings.logoSrc || LOGO_SRC) || LOGO_SRC;
+  const resolvedNameLogoSrc = useMediaUrl(settings.nameLogoSrc || NAME_LOGO_SRC) || NAME_LOGO_SRC;
   const resolvedEndGameMusicSrc = useMediaUrl(settings.endGameMusicSrc);
   const resolvedOpeningExplosionAudioSrc = useMediaUrl(settings.openingExplosionAudioSrc);
   const resolvedOpeningExplosionVideoSrc = useMediaUrl(settings.openingExplosionVideoSrc);
@@ -379,7 +381,12 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
         <div className="audio-arm-splash" role="button" tabIndex={0}>
           <div className="audio-arm-card">
             <div className="audio-arm-logo-ring">
-              <img src={settings.logoSrc} alt="TNT Trivia" className="audio-arm-logo" />
+              <img
+                src={resolvedLogoSrc}
+                alt="TNT Trivia"
+                className="audio-arm-logo"
+                onError={(e) => { e.currentTarget.src = LOGO_SRC; }}
+              />
             </div>
             <p className="audio-arm-eyebrow">AUDIENCE DISPLAY READY</p>
             <h1 className="audio-arm-title">TNT Trivia Live</h1>
@@ -440,27 +447,24 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
             </header>
 
             <div className={`intro-middle-row${activeRoomId && !settings.hidePlayerQR ? ' has-qr' : ''}`}>
-              <motion.div
-                className="intro-hero-showcase"
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.7, ease: 'easeOut' }}
-              >
+              <div className="intro-hero-showcase">
                 <div className="intro-hero-ring" aria-hidden="true" />
                 <div className="intro-hero-aura" aria-hidden="true" />
                 <img
                   className="intro-hero-logo"
-                  src={settings.logoSrc}
+                  src={resolvedLogoSrc}
                   alt="TNT Trivia logo"
+                  onError={(e) => { e.currentTarget.src = LOGO_SRC; }}
                 />
-                {settings.nameLogoSrc && (
+                {resolvedNameLogoSrc && (
                   <img
                     className="intro-hero-wordmark"
-                    src={settings.nameLogoSrc}
+                    src={resolvedNameLogoSrc}
                     alt="TNT Trivia"
+                    onError={(e) => { e.currentTarget.src = NAME_LOGO_SRC; }}
                   />
                 )}
-              </motion.div>
+              </div>
 
               {activeRoomId && !settings.hidePlayerQR && (
                 <div className="intro-qr-dock">
