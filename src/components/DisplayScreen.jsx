@@ -487,17 +487,25 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                           className="intro-teams-group"
                           aria-hidden={dupIndex === 1 ? 'true' : undefined}
                         >
-                          {repeatedTeams.map(({ team, rIdx }) => {
+                          {repeatedTeams.map(({ team, rIdx }, itemIdx) => {
                             const isClaimed = claimedTeamIds.has(team.id);
+                            const isCycleStart = itemIdx % openingTeams.length === 0;
                             return (
-                              <div
+                              <span
                                 key={`${dupIndex}-${rIdx}-${team.id}`}
-                                className={`intro-team-chip${isClaimed ? ' is-claimed' : ''}`}
+                                className="intro-ticker-item-wrap"
                               >
-                                <span className={`intro-team-dot${isClaimed ? ' online' : ''}`} aria-hidden="true" />
-                                <span className="intro-team-name">{team.name}</span>
-                                {isClaimed && <span className="intro-team-phone-tag">READY</span>}
-                              </div>
+                                {isCycleStart && (
+                                  <span className="intro-ticker-divider" aria-hidden="true">
+                                    ★ TNT TRIVIA ★
+                                  </span>
+                                )}
+                                <div className={`intro-team-chip${isClaimed ? ' is-claimed' : ''}`}>
+                                  <span className={`intro-team-dot${isClaimed ? ' online' : ''}`} aria-hidden="true" />
+                                  <span className="intro-team-name">{team.name}</span>
+                                  {isClaimed && <span className="intro-team-phone-tag">READY</span>}
+                                </div>
+                              </span>
                             );
                           })}
                         </div>
