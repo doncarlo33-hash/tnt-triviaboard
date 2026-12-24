@@ -233,24 +233,54 @@ export default async function handler(req, res) {
     }
 
     if (action === 'play') {
+      let targetDeviceId = deviceId || '';
+
+      if (!targetDeviceId) {
+        const devRes = await spotifyFetch(accessToken, '/me/player/devices');
+        const list = devRes.ok && Array.isArray(devRes.data?.devices) ? devRes.data.devices : [];
+        const activeDev = list.find((d) => d.is_active);
+        const computerDev = list.find((d) => String(d.type || '').toLowerCase() === 'computer');
+        targetDeviceId = activeDev?.id || computerDev?.id || list[0]?.id || '';
+
+        if (!targetDeviceId) {
+          return res.status(404).json({
+            error: 'No Spotify device found. Open the Spotify app on your laptop or phone, tap play on any song for 1 second to wake it up, then try again.',
+          });
+        }
+      }
+
+      const playQuery = `?device_id=${encodeURIComponent(targetDeviceId)}`;
       const playBody = contextUri ? { context_uri: contextUri } : undefined;
-      const r = await spotifyFetch(accessToken, `/me/player/play${deviceQuery}`, {
+      let r = await spotifyFetch(accessToken, `/me/player/play${playQuery}`, {
         method: 'PUT',
         body: playBody,
       });
-      if (!r.ok) {
-        return res.status(r.status).json({
-          error: r.data?.error?.message || 'Could not start Spotify playback. Make sure Spotify is open on a device.',
+
+      // If the device is asleep/inactive, transfer playback to it first and retry
+      if (!r.ok && (r.status === 404 || r.status === 403)) {
+        await spotifyFetch(accessToken, '/me/player', {
+          method: 'PUT',
+          body: { device_ids: [targetDeviceId], play: !contextUri },
+        });
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        r = await spotifyFetch(accessToken, `/me/player/play${playQuery}`, {
+          method: 'PUT',
+          body: playBody,
         });
       }
+
+      if (!r.ok) {
+        return res.status(r.status).json({
+          error: r.data?.error?.message || 'Could not start Spotify playback. Make sure Spotify is open on your device.',
+        });
+      }
+
       if (volume !== undefined && volume !== null) {
         const clamped = Math.max(0, Math.min(100, Math.round(Number(volume) || 0)));
-        const vq = deviceId
-          ? `?volume_percent=${clamped}&device_id=${encodeURIComponent(deviceId)}`
-          : `?volume_percent=${clamped}`;
+        const vq = `?volume_percent=${clamped}&device_id=${encodeURIComponent(targetDeviceId)}`;
         await spotifyFetch(accessToken, `/me/player/volume${vq}`, { method: 'PUT' }).catch(() => {});
       }
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({ ok: true, deviceId: targetDeviceId });
     }
 
     if (action === 'next') {
