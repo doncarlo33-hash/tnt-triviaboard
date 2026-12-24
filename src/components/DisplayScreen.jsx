@@ -760,7 +760,7 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                   </div>
                 </section>
                 <aside className="display-sidebar">
-                  <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} allowRoundBreakdown />
+                  <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} allowRoundBreakdown showFinals={false} />
                 </aside>
               </motion.main>
             )}

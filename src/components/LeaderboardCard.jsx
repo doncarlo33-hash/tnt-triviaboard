@@ -6,7 +6,7 @@ import { numberOrZero } from '../utils/helpers.js';
 import { useSettings } from '../settingsStore.js';
 import { useTilt } from '../utils/useTilt.js';
 
-export default function LeaderboardCard({ teams, categories = [], submittedAnswers = {}, allowRoundBreakdown = false }) {
+export default function LeaderboardCard({ teams, categories = [], submittedAnswers = {}, allowRoundBreakdown = false, showFinals = true }) {
   const { settings } = useSettings();
   const tilt = useTilt();
   const showBreakdown = Boolean(allowRoundBreakdown && settings.showRoundBreakdownOnLeaderboard !== false);
@@ -53,7 +53,7 @@ export default function LeaderboardCard({ teams, categories = [], submittedAnswe
 
   if (showBreakdown) {
     const roundCount = 6;
-    const hasFinalScores = teams.some((t) => numberOrZero(t.f1) !== 0 || numberOrZero(t.f2) !== 0);
+    const hasFinalScores = showFinals && teams.some((t) => numberOrZero(t.f1) !== 0 || numberOrZero(t.f2) !== 0);
     const boosterMaps = Array.from({ length: roundCount }, (_, roundIdx) => {
       const boosterQ =
         categories?.[roundIdx]?.questions?.find((q) => q?.kind === 'booster') ||
