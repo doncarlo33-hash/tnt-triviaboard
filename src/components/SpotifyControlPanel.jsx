@@ -243,7 +243,7 @@ export default function SpotifyControlPanel() {
                 <option value="">-- Choose a Playlist ({playlists.length}) --</option>
                 {playlists.map((pl) => (
                   <option key={pl.id} value={pl.uri}>
-                    {pl.name} ({pl.tracksTotal} tracks)
+                    {pl.name}{typeof pl.tracksTotal === 'number' && pl.tracksTotal > 0 ? ` (${pl.tracksTotal} tracks)` : ''}
                   </option>
                 ))}
               </select>

@@ -174,12 +174,20 @@ export default async function handler(req, res) {
     }
     const playlists = (result.data?.items || [])
       .filter(Boolean)
-      .map((pl) => ({
-        id: pl.id,
-        name: pl.name,
-        uri: pl.uri,
-        tracksTotal: pl.tracks?.total ?? 0,
-      }));
+      .map((pl) => {
+        const count =
+          typeof pl.tracks?.total === 'number'
+            ? pl.tracks.total
+            : typeof pl.items?.total === 'number'
+              ? pl.items.total
+              : null;
+        return {
+          id: pl.id,
+          name: pl.name,
+          uri: pl.uri,
+          tracksTotal: count,
+        };
+      });
     return res.status(200).json({ playlists });
   }
 
