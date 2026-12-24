@@ -624,7 +624,19 @@ function ScrambledText({ text, delay = 0 }) {
 
 export function FinalCategoriesView({ questions }) {
   return (
-    <section className="final-instructions-card" style={{ maxWidth: '1200px', width: '90%' }}>
+    <section
+      className="final-instructions-card"
+      style={{
+        maxWidth: '1280px',
+        width: '92%',
+        margin: '0 auto',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        textAlign: 'center',
+      }}
+    >
       <p className="section-label" style={{ fontSize: '1.4rem', letterSpacing: '4px', opacity: 0.8 }}>Final Round</p>
       <h2 style={{ fontSize: '3.5rem', marginBottom: '20px', textShadow: '0 4px 12px rgba(0,0,0,0.5)' }}>Categories</h2>
       
@@ -632,15 +644,19 @@ export function FinalCategoriesView({ questions }) {
         display: 'grid', 
         gridTemplateColumns: questions.length > 1 ? '1fr 1fr' : '1fr', 
         gap: '40px', 
-        marginTop: '40px', 
-        width: '100%' 
+        marginTop: '32px', 
+        width: '100%',
+        alignItems: 'stretch',
       }}>
         {questions.map((q, i) => (
           <div key={q.id || i} className="panel" style={{ 
-            padding: '60px 40px', 
+            padding: '56px 40px', 
+            minHeight: '300px',
             textAlign: 'center', 
             display: 'flex', 
             flexDirection: 'column', 
+            alignItems: 'center',
+            justifyContent: 'center',
             gap: '24px', 
             background: 'linear-gradient(145deg, rgba(198, 83, 43, 0.3) 0%, rgba(20, 30, 48, 0.9) 100%)', 
             border: '2px solid var(--accent-strong)',
@@ -649,7 +665,7 @@ export function FinalCategoriesView({ questions }) {
           }}>
             <span className="mini-label" style={{ fontSize: '1.2rem', color: 'var(--accent-strong)' }}>Question {i + 1}</span>
             <h3 style={{ 
-              fontSize: 'clamp(2rem, 5vw, 3.5rem)', 
+              fontSize: 'clamp(2rem, 4.2vw, 3.4rem)', 
               margin: 0, 
               color: '#ffffff',
               fontWeight: 800,
