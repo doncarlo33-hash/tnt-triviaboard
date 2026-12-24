@@ -355,16 +355,31 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   const remainingBoardQuestions = Math.max(0, totalBoardQuestions - answeredBoardQuestions);
   const boardProgressPct = totalBoardQuestions > 0 ? Math.round((answeredBoardQuestions / totalBoardQuestions) * 100) : 0;
 
+  const teamClaims = state.teamClaims || {};
+  const openingTeams = Array.isArray(state.teams) ? state.teams : [];
+  const claimedTeamIds = new Set(Object.values(teamClaims).filter(Boolean));
+  const checkedInCount = claimedTeamIds.size;
+  const openingVenue = (settings.openingVenue || '').trim();
+  const openingPrize = (settings.openingPrize || '').trim();
+  const openingTagline = (settings.openingTagline || '').trim() || 'Live Trivia Starting Soon';
+
   return (
     <div className={`display-shell${!state.hasStartedGame ? " intro-display-shell" : ""}`} onClick={() => setHasInteracted(true)}>
       {!hasInteracted && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.85)',
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          color: 'white', cursor: 'pointer', fontFamily: 'system-ui, sans-serif'
-        }}>
-          <h1 style={{ fontSize: '3rem', marginBottom: '1rem' }}>🎙️ Enable Audio</h1>
-          <p style={{ fontSize: '1.5rem', opacity: 0.8 }}>Click anywhere on this screen to allow sound effects.</p>
+        <div className="audio-arm-splash" role="button" tabIndex={0}>
+          <div className="audio-arm-card">
+            <div className="audio-arm-logo-ring">
+              <img src={settings.logoSrc} alt="TNT Trivia" className="audio-arm-logo" />
+            </div>
+            <p className="audio-arm-eyebrow">AUDIENCE DISPLAY READY</p>
+            <h1 className="audio-arm-title">TNT Trivia Live</h1>
+            {openingVenue && <p className="audio-arm-venue">{openingVenue}</p>}
+            <div className="audio-arm-cta">
+              <span className="audio-arm-pulse" aria-hidden="true" />
+              <span>🔊 Click Anywhere to Enable Audio &amp; Go Live</span>
+            </div>
+            <p className="audio-arm-sub">Unlocks opening theme music, explosion finale &amp; game sound effects</p>
+          </div>
         </div>
       )}
       {roomId && (
@@ -397,11 +412,80 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
               />
             </div>
           </div>
-          {activeRoomId && !settings.hidePlayerQR && (
-            <div style={{ position: 'absolute', bottom: '40px', right: '40px', zIndex: 10, transform: 'scale(0.85)', transformOrigin: 'bottom right' }}>
-              <PlayerJoinQR roomId={activeRoomId} />
+
+          <div className="intro-vignette" aria-hidden="true" />
+
+          <div className="intro-overlay">
+            <header className="intro-broadcast-top">
+              <div className="intro-venue-block">
+                <div className="intro-live-pill">
+                  <span className="intro-live-dot" aria-hidden="true" />
+                  <span>{openingTagline}</span>
+                </div>
+                {openingVenue && <h1 className="intro-venue-name">{openingVenue}</h1>}
+              </div>
+
+              <div className="intro-top-badges">
+                {openingPrize && (
+                  <div className="intro-prize-pill">
+                    <span className="intro-prize-icon" aria-hidden="true">🏆</span>
+                    <div className="intro-prize-copy">
+                      <span className="intro-prize-label">TONIGHT&apos;S PRIZE</span>
+                      <strong>{openingPrize}</strong>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </header>
+
+            <div className="intro-middle-row">
+              {activeRoomId && !settings.hidePlayerQR && (
+                <div className="intro-qr-dock">
+                  <PlayerJoinQR roomId={activeRoomId} compact />
+                </div>
+              )}
             </div>
-          )}
+
+            <footer className="intro-teams-bar">
+              <div className="intro-teams-head">
+                <span className="intro-teams-label">
+                  {checkedInCount > 0
+                    ? `LIVE CHECK-IN • ${checkedInCount} PHONE ${checkedInCount === 1 ? 'TEAM' : 'TEAMS'} CONNECTED`
+                    : `TEAMS IN LOBBY • ${openingTeams.length} ${openingTeams.length === 1 ? 'TEAM' : 'TEAMS'}`}
+                </span>
+                {activeRoomId && !settings.hidePlayerQR && (
+                  <span className="intro-teams-hint">Scan QR to check in your team &amp; play along</span>
+                )}
+              </div>
+              <div className="intro-teams-roster">
+                <AnimatePresence initial={false}>
+                  {openingTeams.length > 0 ? (
+                    openingTeams.map((team) => {
+                      const isClaimed = claimedTeamIds.has(team.id);
+                      return (
+                        <motion.div
+                          key={team.id}
+                          layout
+                          initial={{ opacity: 0, scale: 0.82, y: 12 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.85 }}
+                          transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+                          className={`intro-team-chip${isClaimed ? ' is-claimed' : ''}`}
+                        >
+                          <span className={`intro-team-dot${isClaimed ? ' online' : ''}`} aria-hidden="true" />
+                          <span className="intro-team-name">{team.name}</span>
+                          {isClaimed && <span className="intro-team-phone-tag">READY</span>}
+                        </motion.div>
+                      );
+                    })
+                  ) : (
+                    <span className="intro-teams-empty">Waiting for teams to check in...</span>
+                  )}
+                </AnimatePresence>
+              </div>
+            </footer>
+          </div>
+
           <video
             ref={openingExplosionVideoRef}
             className={`intro-explosion-video${isOpeningExplosionActive ? " active" : ""}`}

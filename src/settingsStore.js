@@ -48,6 +48,9 @@ const defaultSettings = {
   hostIpOverride: '',
   questionTimerSeconds: 60,
   autoStartTimer: true,
+  openingVenue: 'Hammers Dueling Piano Bar',
+  openingPrize: '$100 Pot',
+  openingTagline: 'Live Trivia Starting Soon',
   socialMedia: DEFAULT_SOCIAL_MEDIA,
 };
 

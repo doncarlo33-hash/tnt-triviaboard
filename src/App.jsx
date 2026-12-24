@@ -55,7 +55,7 @@ export default function App() {
 function HostOrDisplayApp({ isDisplayScreen }) {
   const isPlayerScreen = false;
   const [state, setState] = useState(() => loadState(STORAGE_KEY));
-  const { settings, serverAiConfigured } = useSettings();
+  const { settings, updateSettings, serverAiConfigured } = useSettings();
   const [modalQuestion, setModalQuestion] = useState(null);
   const [adminView, setAdminView] = useState("board");
   const [finalAdminQuestionIndex, setFinalAdminQuestionIndex] = useState(0);
@@ -1292,7 +1292,36 @@ function HostOrDisplayApp({ isDisplayScreen }) {
                    <video src={settings.openingAnimationSrc} autoPlay loop muted playsInline style={{ width: '100%', display: 'block' }} />
                 </div>
                 <h2>Opening Screen is Live</h2>
-                <p className="muted" style={{ maxWidth: '400px' }}>The audience display is showing the intro animation. Click Start Game below or in the top menu to reveal the board.</p>
+                <p className="muted" style={{ maxWidth: '460px' }}>The audience display is showing the intro animation &amp; live lobby overlay. Click Start Game below or in the top menu to reveal the board.</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', width: '100%', maxWidth: '640px', textAlign: 'left' }}>
+                  <label className="final-question-editor">
+                    <span className="mini-label">Venue Name</span>
+                    <input
+                      type="text"
+                      value={settings.openingVenue || ''}
+                      placeholder="Hammers Dueling Piano Bar"
+                      onChange={(e) => updateSettings({ openingVenue: e.target.value })}
+                    />
+                  </label>
+                  <label className="final-question-editor">
+                    <span className="mini-label">Prize / Jackpot</span>
+                    <input
+                      type="text"
+                      value={settings.openingPrize || ''}
+                      placeholder="$100 Pot"
+                      onChange={(e) => updateSettings({ openingPrize: e.target.value })}
+                    />
+                  </label>
+                  <label className="final-question-editor">
+                    <span className="mini-label">Welcome Tagline</span>
+                    <input
+                      type="text"
+                      value={settings.openingTagline || ''}
+                      placeholder="Live Trivia Starting Soon"
+                      onChange={(e) => updateSettings({ openingTagline: e.target.value })}
+                    />
+                  </label>
+                </div>
                 <button className="primary-button" style={{ fontSize: '1.2rem', padding: '16px 32px' }} onClick={startOpeningGame}>Start Game Now</button>
 
                 <div style={{ display: 'flex', gap: '16px', marginTop: '24px', flexWrap: 'wrap', justifyContent: 'center' }}>

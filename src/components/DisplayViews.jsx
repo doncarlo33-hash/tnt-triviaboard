@@ -663,7 +663,7 @@ export function FinalCategoriesView({ questions }) {
   );
 }
 
-export function PlayerJoinQR({ roomId }) {
+export function PlayerJoinQR({ roomId, compact = false }) {
   const { settings } = useSettings();
   if (!roomId) return null;
   
@@ -678,6 +678,27 @@ export function PlayerJoinQR({ roomId }) {
   const joinUrl = url.toString();
 
   const isLocalhost = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && !settings.hostIpOverride;
+
+  if (compact) {
+    return (
+      <div className="intro-qr-card">
+        <span className="intro-qr-eyebrow">PLAY ON YOUR PHONE</span>
+        <h3 className="intro-qr-title">Scan to Join</h3>
+        <div className="intro-qr-frame">
+          <QRCodeSVG value={joinUrl} size={172} />
+        </div>
+        <div className="intro-qr-room">
+          <span>ROOM</span>
+          <strong>{roomId}</strong>
+        </div>
+        {isLocalhost && (
+          <p className="intro-qr-warning">
+            Localhost QR — set Network IP in Settings for phones
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="player-join-qr" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--panel-bg)', padding: '30px', borderRadius: '16px', border: '2px solid var(--accent-strong)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
