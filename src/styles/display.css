@@ -1991,26 +1991,51 @@
   color: rgba(255, 255, 255, 0.72);
 }
 
-.intro-teams-roster {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  max-height: 92px;
+.intro-teams-marquee {
+  position: relative;
+  width: 100%;
   overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+}
+
+.intro-teams-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: introTickerScroll var(--ticker-duration, 24s) linear infinite;
+}
+
+.intro-teams-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 12px;
+  flex-shrink: 0;
+}
+
+@keyframes introTickerScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 
 .intro-team-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
+  padding: 6px 16px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f8fafc;
-  font-size: clamp(0.84rem, 1.1vw, 1.02rem);
+  font-size: clamp(0.88rem, 1.15vw, 1.08rem);
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .intro-team-chip.is-claimed {

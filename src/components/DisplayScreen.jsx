@@ -470,31 +470,43 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                   <span className="intro-teams-hint">Scan QR to check in your team &amp; play along</span>
                 )}
               </div>
-              <div className="intro-teams-roster">
-                <AnimatePresence initial={false}>
-                  {openingTeams.length > 0 ? (
-                    openingTeams.map((team) => {
-                      const isClaimed = claimedTeamIds.has(team.id);
-                      return (
-                        <motion.div
-                          key={team.id}
-                          layout
-                          initial={{ opacity: 0, scale: 0.82, y: 12 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.85 }}
-                          transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                          className={`intro-team-chip${isClaimed ? ' is-claimed' : ''}`}
+              <div className="intro-teams-marquee">
+                {openingTeams.length > 0 ? (() => {
+                  const repeatCount = Math.max(1, Math.ceil(8 / openingTeams.length));
+                  const repeatedTeams = Array.from({ length: repeatCount }, (_, rIdx) =>
+                    openingTeams.map((team) => ({ team, rIdx }))
+                  ).flat();
+                  return (
+                    <div
+                      className="intro-teams-track"
+                      style={{ '--ticker-duration': `${Math.max(22, repeatedTeams.length * 3.2)}s` }}
+                    >
+                      {[0, 1].map((dupIndex) => (
+                        <div
+                          key={dupIndex}
+                          className="intro-teams-group"
+                          aria-hidden={dupIndex === 1 ? 'true' : undefined}
                         >
-                          <span className={`intro-team-dot${isClaimed ? ' online' : ''}`} aria-hidden="true" />
-                          <span className="intro-team-name">{team.name}</span>
-                          {isClaimed && <span className="intro-team-phone-tag">READY</span>}
-                        </motion.div>
-                      );
-                    })
-                  ) : (
-                    <span className="intro-teams-empty">Waiting for teams to check in...</span>
-                  )}
-                </AnimatePresence>
+                          {repeatedTeams.map(({ team, rIdx }) => {
+                            const isClaimed = claimedTeamIds.has(team.id);
+                            return (
+                              <div
+                                key={`${dupIndex}-${rIdx}-${team.id}`}
+                                className={`intro-team-chip${isClaimed ? ' is-claimed' : ''}`}
+                              >
+                                <span className={`intro-team-dot${isClaimed ? ' online' : ''}`} aria-hidden="true" />
+                                <span className="intro-team-name">{team.name}</span>
+                                {isClaimed && <span className="intro-team-phone-tag">READY</span>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })() : (
+                  <span className="intro-teams-empty">Waiting for teams to check in...</span>
+                )}
               </div>
             </footer>
           </div>
