@@ -184,7 +184,7 @@ export default async function handler(req, res) {
         return {
           id: pl.id,
           name: pl.name,
-          uri: pl.uri,
+          uri: pl.uri || (pl.id ? `spotify:playlist:${pl.id}` : ''),
           tracksTotal: count,
         };
       });
@@ -250,7 +250,9 @@ export default async function handler(req, res) {
       }
 
       const playQuery = `?device_id=${encodeURIComponent(targetDeviceId)}`;
-      const playBody = contextUri ? { context_uri: contextUri } : undefined;
+      const playBody = contextUri
+        ? { context_uri: contextUri, offset: { position: 0 }, position_ms: 0 }
+        : undefined;
       let r = await spotifyFetch(accessToken, `/me/player/play${playQuery}`, {
         method: 'PUT',
         body: playBody,
