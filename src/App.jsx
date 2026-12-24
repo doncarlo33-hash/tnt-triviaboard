@@ -9,6 +9,7 @@ import { useSettings } from './settingsStore.js';
 import { generateSingleCategory } from './utils/ai.js';
 import { loadAiStudioData, sampleStyleExamples, getAvoidAnswersList } from './utils/aiStudioStore.js';
 import { useDisplaySync } from './hooks/useDisplaySync.js';
+import { useSpotifyAutoDuck } from './hooks/useSpotifyAutoDuck.js';
 import { useDisplayWindow } from './hooks/useDisplayWindow.js';
 import { useGameHotkeys } from './hooks/useGameHotkeys.js';
 
@@ -199,6 +200,12 @@ function HostOrDisplayApp({ isDisplayScreen }) {
     theme: settings.theme,
     displayWindowRef,
     currentCategoryIndex,
+  });
+
+  useSpotifyAutoDuck({
+    enabled: !isDisplayScreen && !isPlayerScreen,
+    activeQuestion,
+    settings,
   });
 
   function handleUndo() {

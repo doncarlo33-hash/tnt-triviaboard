@@ -1,7 +1,8 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
-
 import { VitePWA } from 'vite-plugin-pwa';
+import spotifyAuthHandler from './api/spotify-auth.js';
+import spotifyHandler from './api/spotify.js';
 
 /**
  * Lightweight in-memory relay so phones on the same LAN can exchange data
@@ -307,6 +308,77 @@ function leaderboardPublishProxy(env) {
   };
 }
 
+/**
+ * Local dev/preview mount for /api/spotify-auth and /api/spotify so Spotify OAuth
+ * and playback control work identically locally and on Vercel.
+ */
+function spotifyLocalProxy(env) {
+  function wrapRes(res) {
+    if (typeof res.status !== 'function') {
+      res.status = (code) => {
+        res.statusCode = code;
+        return res;
+      };
+    }
+    if (typeof res.json !== 'function') {
+      res.json = (payload) => {
+        if (!res.headersSent) res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(payload));
+        return res;
+      };
+    }
+    return res;
+  }
+
+  function attachMiddleware(middlewares) {
+    middlewares.use((req, res, next) => {
+      const pathname = (req.url || '').split('?')[0];
+      if (pathname !== '/api/spotify-auth' && pathname !== '/api/spotify') {
+        return next();
+      }
+
+      if (env.SPOTIFY_CLIENT_ID && !process.env.SPOTIFY_CLIENT_ID) {
+        process.env.SPOTIFY_CLIENT_ID = env.SPOTIFY_CLIENT_ID;
+      }
+      if (env.SPOTIFY_CLIENT_SECRET && !process.env.SPOTIFY_CLIENT_SECRET) {
+        process.env.SPOTIFY_CLIENT_SECRET = env.SPOTIFY_CLIENT_SECRET;
+      }
+      if (env.SPOTIFY_REDIRECT_URI && !process.env.SPOTIFY_REDIRECT_URI) {
+        process.env.SPOTIFY_REDIRECT_URI = env.SPOTIFY_REDIRECT_URI;
+      }
+
+      const handler = pathname === '/api/spotify-auth' ? spotifyAuthHandler : spotifyHandler;
+      const wrappedRes = wrapRes(res);
+
+      if (req.method === 'POST' || req.method === 'PUT') {
+        let rawBody = '';
+        req.on('data', (chunk) => { rawBody += chunk; });
+        req.on('end', () => {
+          req.body = rawBody;
+          Promise.resolve(handler(req, wrappedRes)).catch((err) => {
+            wrappedRes.status(500).json({ error: err?.message || 'Spotify local handler error' });
+          });
+        });
+        return;
+      }
+
+      Promise.resolve(handler(req, wrappedRes)).catch((err) => {
+        wrappedRes.status(500).json({ error: err?.message || 'Spotify local handler error' });
+      });
+    });
+  }
+
+  return {
+    name: 'spotify-local-proxy',
+    configureServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
@@ -330,6 +402,7 @@ export default defineConfig(({ mode }) => {
     triviaRelay(),
     geminiProxy(env),
     leaderboardPublishProxy(env),
+    spotifyLocalProxy(env),
     react(),
     VitePWA({
       registerType: 'autoUpdate',

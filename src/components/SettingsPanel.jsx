@@ -1,4 +1,5 @@
 import { DEFAULT_SOCIAL_MEDIA, useSettings } from '../settingsStore.js';
+import SpotifyControlPanel from './SpotifyControlPanel.jsx';
 
 const SOCIAL_CARD_EDITOR_CONFIG = [
   {
@@ -366,6 +367,8 @@ export default function SettingsPanel({ updateState, allowSelfRegister = false }
             })}
           </div>
         </div>
+
+        <SpotifyControlPanel />
 
         <div className="settings-group">
           <h3>AI Verification</h3>

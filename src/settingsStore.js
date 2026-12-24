@@ -52,6 +52,12 @@ const defaultSettings = {
   openingVenue: 'Hammers Dueling Piano Bar',
   openingPrize: '$100 Pot',
   openingTagline: 'Live Trivia Starting Soon',
+  spotifyAutoDuck: true,
+  spotifyAutoPauseOnMedia: true,
+  spotifyNormalVolume: 85,
+  spotifyDuckVolume: 20,
+  spotifyDeviceId: '',
+  spotifyPlaylistUri: '',
   socialMedia: DEFAULT_SOCIAL_MEDIA,
 };
 
