@@ -77,9 +77,19 @@ export default function LeaderboardCard({ teams, categories = [], submittedAnswe
             <p className="section-label">Standings</p>
             <h2>Leaderboard</h2>
           </div>
-          <div className="leaderboard-bonus-legend">
-            <span className="leaderboard-bonus-swatch" aria-hidden="true" />
-            <span>+{BOOSTER_POINTS} Bonus Won</span>
+          <div className="leaderboard-legend-group">
+            <div className="leaderboard-legend-pill is-gold">
+              <span className="leaderboard-swatch swatch-gold" aria-hidden="true" />
+              <span>2X</span>
+            </div>
+            <div className="leaderboard-legend-pill is-green">
+              <span className="leaderboard-swatch swatch-green" aria-hidden="true" />
+              <span>+{BOOSTER_POINTS}</span>
+            </div>
+            <div className="leaderboard-legend-pill is-split">
+              <span className="leaderboard-swatch swatch-split" aria-hidden="true" />
+              <span>Both</span>
+            </div>
           </div>
         </div>
 
@@ -133,16 +143,31 @@ export default function LeaderboardCard({ teams, categories = [], submittedAnswe
                   {Array.from({ length: roundCount }, (_, roundIdx) => {
                     const { awardedSet, awardedPoints } = boosterMaps[roundIdx];
                     const hasBooster = awardedSet.has(team.id);
+                    const isDoubleTapRound =
+                      (team.doubleTapStatus === 'armed' || team.doubleTapStatus === 'used') &&
+                      team.doubleTapCategoryIndex === roundIdx;
                     const boosterPts = hasBooster ? (numberOrZero(awardedPoints[team.id]) || BOOSTER_POINTS) : 0;
                     const roundTotal = numberOrZero(team.rounds?.[roundIdx]) + boosterPts;
+                    const highlightClass = isDoubleTapRound && hasBooster
+                      ? ' is-double-bonus'
+                      : isDoubleTapRound
+                        ? ' is-double-tap'
+                        : hasBooster
+                          ? ' is-bonus-won'
+                          : '';
+                    const tooltipParts = [`Round ${roundIdx + 1}: ${roundTotal} pts`];
+                    if (isDoubleTapRound) tooltipParts.push('2X Double Tap');
+                    if (hasBooster) tooltipParts.push(`+${boosterPts} Bonus`);
                     return (
                       <span
                         key={`${team.id}-r${roundIdx}`}
-                        className={`lb-round-cell${hasBooster ? ' is-bonus-won' : ''}${roundTotal === 0 ? ' is-zero' : ''}`}
-                        title={hasBooster ? `Round ${roundIdx + 1}: ${roundTotal} pts (includes +${boosterPts} bonus)` : `Round ${roundIdx + 1}: ${roundTotal} pts`}
+                        className={`lb-round-cell${highlightClass}${roundTotal === 0 && !highlightClass ? ' is-zero' : ''}`}
+                        title={tooltipParts.join(' • ')}
                       >
                         <span className="lb-round-val">{roundTotal}</span>
-                        {hasBooster && <span className="lb-bonus-tag">+{boosterPts}</span>}
+                        {hasBooster && !isDoubleTapRound && <span className="lb-bonus-tag">+{boosterPts}</span>}
+                        {isDoubleTapRound && !hasBooster && <span className="lb-double-tag">2X</span>}
+                        {isDoubleTapRound && hasBooster && <span className="lb-split-tag">2X+{boosterPts}</span>}
                       </span>
                     );
                   })}

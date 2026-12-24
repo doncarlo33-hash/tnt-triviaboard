@@ -4441,28 +4441,64 @@ html.theme-transitioning::view-transition-new(root) {
   gap: 16px;
 }
 
-.leaderboard-bonus-legend {
+.leaderboard-legend-group {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
+  flex-wrap: wrap;
+}
+
+.leaderboard-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(34, 197, 94, 0.16);
-  border: 1px solid rgba(74, 222, 128, 0.65);
-  color: #bbf7d0;
-  font-size: clamp(0.75rem, 1vw, 0.92rem);
+  font-size: clamp(0.7rem, 0.9vw, 0.85rem);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-.leaderboard-bonus-swatch {
+.leaderboard-legend-pill.is-gold {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(253, 224, 71, 0.65);
+  color: #fef08a;
+}
+
+.leaderboard-legend-pill.is-green {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(74, 222, 128, 0.65);
+  color: #bbf7d0;
+}
+
+.leaderboard-legend-pill.is-split {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(253, 224, 71, 0.5);
+  color: #f8fafc;
+}
+
+.leaderboard-swatch {
   width: 12px;
   height: 12px;
-  border-radius: 4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.swatch-gold {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+}
+
+.swatch-green {
   background: #22c55e;
-  box-shadow: 0 0 10px rgba(34, 197, 94, 0.8);
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.75);
+}
+
+.swatch-split {
+  background: linear-gradient(135deg, #f59e0b 0%, #f59e0b 48%, #22c55e 52%, #22c55e 100%);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.5);
 }
 
 .leaderboard-breakdown-table {
@@ -4599,21 +4635,62 @@ html.theme-transitioning::view-transition-new(root) {
 
 /* Vibrant Green highlight when team earned the 50-point bonus in that round */
 .lb-round-cell.is-bonus-won {
-  background: linear-gradient(180deg, rgba(34, 197, 94, 0.38), rgba(21, 128, 61, 0.48));
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.44), rgba(21, 128, 61, 0.56));
   border-color: rgba(74, 222, 128, 0.92);
   color: #ecfdf5;
   box-shadow: 0 0 16px rgba(34, 197, 94, 0.36), inset 0 1px 0 rgba(187, 247, 208, 0.35);
 }
 
-.lb-bonus-tag {
-  font-size: 0.62rem;
+/* Rich Gold highlight when team used/armed Double Tap in that round */
+.lb-round-cell.is-double-tap {
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.48), rgba(180, 83, 9, 0.58));
+  border-color: rgba(253, 224, 71, 0.95);
+  color: #fefce8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.38), inset 0 1px 0 rgba(254, 249, 195, 0.4);
+}
+
+/* Diagonal Half Gold / Half Green split when team has BOTH Double Tap AND +50 Bonus */
+.lb-round-cell.is-double-bonus {
+  background: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.78) 0%,
+    rgba(217, 119, 6, 0.8) 49%,
+    rgba(255, 255, 255, 0.55) 49.5%,
+    rgba(255, 255, 255, 0.55) 50.5%,
+    rgba(34, 197, 94, 0.78) 51%,
+    rgba(21, 128, 61, 0.82) 100%
+  );
+  border-color: rgba(253, 224, 71, 0.92);
+  color: #ffffff;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.88), 0 0 2px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.32), 0 0 18px rgba(34, 197, 94, 0.32);
+}
+
+.lb-bonus-tag,
+.lb-double-tag,
+.lb-split-tag {
+  font-size: 0.6rem;
   font-weight: 900;
-  letter-spacing: 0.06em;
-  color: #86efac;
+  letter-spacing: 0.05em;
   margin-top: 2px;
 }
 
-.leaderboard-breakdown-card.ultra-dense .lb-bonus-tag {
+.lb-bonus-tag {
+  color: #86efac;
+}
+
+.lb-double-tag {
+  color: #fef08a;
+}
+
+.lb-split-tag {
+  color: #ffffff;
+}
+
+.leaderboard-breakdown-card.ultra-dense .lb-bonus-tag,
+.leaderboard-breakdown-card.ultra-dense .lb-double-tag,
+.leaderboard-breakdown-card.ultra-dense .lb-split-tag {
   display: none;
 }
 
@@ -4679,7 +4756,9 @@ html.theme-transitioning::view-transition-new(root) {
   padding: clamp(4px, 0.55vh, 6px) 2px;
 }
 
-.display-sidebar .lb-bonus-tag {
+.display-sidebar .lb-bonus-tag,
+.display-sidebar .lb-double-tag,
+.display-sidebar .lb-split-tag {
   display: none;
 }
 
