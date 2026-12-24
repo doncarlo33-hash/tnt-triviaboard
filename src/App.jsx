@@ -1406,149 +1406,180 @@ function HostOrDisplayApp({ isDisplayScreen }) {
 
           {adminView !== "scoreboard" && adminView !== "aiStudio" && (
           <aside className="stack">
-            {(
-            <section className="panel">
-              <div className="panel-header">
+            <section className="panel display-feed-panel">
+              <div className="panel-header display-feed-header">
                 <div>
                   <p className="section-label">Audience Preview</p>
                   <h2>Display Feed</h2>
                 </div>
-                <div className="hero-actions">
-                  {activeQuestion && (
-                    <>
-                      <button
-                        className="secondary-button"
-                        onClick={() => setRevealAnswer(!state.activeQuestion?.revealAnswer)}
-                      >
-                        {state.activeQuestion?.revealAnswer ? "Hide Answer" : "Reveal Answer"}
-                      </button>
-                      <button
-                        className="secondary-button"
-                        onClick={() => setShowTeams(!state.activeQuestion?.showTeams)}
-                      >
-                        {state.activeQuestion?.showTeams ? "Hide Teams" : "Show Teams"}
-                      </button>
-                      {activeQuestion.question.imageUrl && (
-                        <button
-                          className="secondary-button"
-                          onClick={() => setFullscreenImage(!state.activeQuestion?.fullscreenImage)}
-                        >
-                          {state.activeQuestion?.fullscreenImage ? "Close Image Fullscreen" : "Show Image Fullscreen"}
-                        </button>
-                      )}
-                      {(activeQuestion.question.audioUrl || activeQuestion.question.videoUrl) && (
-                        <button className="secondary-button" onClick={playActiveQuestionMedia}>
-                          Play Media
-                        </button>
-                      )}
-                    </>
-                  )}
-                  <button
-                    className="ghost-button"
-                    onClick={showBoardOnDisplay}
-                  >
-                    Show Board
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={showHalftimeOnDisplay}
-                  >
-                    Half Time
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={showLeaderboardOnDisplay}
-                  >
-                    Show Leaderboard
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={showSocialOnDisplay}
-                  >
-                    Show Social Media
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={showPlayerJoinOnDisplay}
-                  >
-                    Show Player QR
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={showRulesOnDisplay}
-                  >
-                    Game Rules
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={showFinalInstructionsOnDisplay}
-                  >
-                    Final Round Instructions
-                  </button>
-                  <button
-                    className={firstPlaceTie.isTied ? "primary-button" : "ghost-button"}
-                    onClick={() => openTieBreakerModal()}
-                    title={firstPlaceTie.isTied ? `Tie for 1st Place: ${firstPlaceTie.tiedTeams.map((t) => t.name).join(' vs. ')}` : 'Open Tie-Breaker controls'}
-                  >
-                    {firstPlaceTie.isTied ? "⚖️ Tie-Breaker (1st Place Tie!)" : "⚖️ Tie-Breaker"}
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={handleEndOfGameClick}
-                  >
-                    End of Game
-                  </button>
-                  <button
-                    className="ghost-button"
-                    onClick={showPostGameRecapOnDisplay}
-                  >
-                    Post Game Recap
-                  </button>
-                  <button
-                    className={state.displayView === "endGame" || state.displayView === "recap" ? "primary-button" : "secondary-button"}
-                    onClick={() => setShowPublishLeaderboardModal(true)}
-                  >
-                    🌐 Publish Scores to Website Leaderboard
-                  </button>
-                </div>
+                <span className="display-feed-live-pill">
+                  <span className="display-feed-live-dot" aria-hidden="true" />
+                  {!state.hasStartedGame
+                    ? "Opening"
+                    : activeQuestion
+                      ? "Question Live"
+                      : state.displayView === "leaderboard"
+                        ? "Leaderboard"
+                        : state.displayView === "halftime"
+                          ? "Halftime"
+                          : state.displayView === "social"
+                            ? "Social Media"
+                            : state.displayView === "playerJoin"
+                              ? "Player QR"
+                              : state.displayView === "rules"
+                                ? "Rules"
+                                : state.displayView === "finalInstructions"
+                                  ? "Final Rules"
+                                  : state.displayView === "tieBreaker"
+                                    ? "Tie-Breaker"
+                                    : state.displayView === "endGame"
+                                      ? "End of Game"
+                                      : state.displayView === "recap"
+                                        ? "Recap"
+                                        : "Board Live"}
+                </span>
               </div>
 
               {activeQuestion && (
-                <RoundController
-                  activeQuestion={activeQuestion}
-                  setRoundStage={setRoundStage}
-                  restartQuestionTimer={restartQuestionTimer}
-                  toggleQuestionTimer={toggleQuestionTimer}
-                  addQuestionTimerSeconds={addQuestionTimerSeconds}
-                  toggleAnswersLocked={toggleAnswersLocked}
-                  playActiveQuestionMedia={playActiveQuestionMedia}
-                  showLeaderboardOnDisplay={showLeaderboardOnDisplay}
-                  showBoardOnDisplay={showBoardOnDisplay}
-                />
+                <div className="display-feed-active-controls">
+                  <button
+                    className="secondary-button display-feed-btn"
+                    onClick={() => setRevealAnswer(!state.activeQuestion?.revealAnswer)}
+                  >
+                    {state.activeQuestion?.revealAnswer ? "Hide Answer" : "Reveal Answer"}
+                  </button>
+                  <button
+                    className="secondary-button display-feed-btn"
+                    onClick={() => setShowTeams(!state.activeQuestion?.showTeams)}
+                  >
+                    {state.activeQuestion?.showTeams ? "Hide Teams" : "Show Teams"}
+                  </button>
+                  {activeQuestion.question.imageUrl && (
+                    <button
+                      className="secondary-button display-feed-btn"
+                      onClick={() => setFullscreenImage(!state.activeQuestion?.fullscreenImage)}
+                    >
+                      {state.activeQuestion?.fullscreenImage ? "Close Image" : "Fullscreen Image"}
+                    </button>
+                  )}
+                  {(activeQuestion.question.audioUrl || activeQuestion.question.videoUrl) && (
+                    <button className="secondary-button display-feed-btn" onClick={playActiveQuestionMedia}>
+                      Play Media
+                    </button>
+                  )}
+                </div>
               )}
 
-              {!state.hasStartedGame ? (
-                <div className="question-viewer-empty">
-                  <h3>Opening Screen</h3>
-                  <p>The audience display is showing the intro animation.</p>
-                </div>
-              ) : !activeQuestion ? (
-                <div className="question-viewer-empty">
-                  <h3>Board is live</h3>
-                  <p>The audience display will show the board until you open a question.</p>
-                </div>
-              ) : (
-                <QuestionCard {...activeQuestion} teams={rankedTeams} />
-              )}
+              <div className="display-feed-grid">
+                <button
+                  className={`ghost-button display-feed-btn${state.hasStartedGame && !activeQuestion && state.displayView === "board" ? " is-active-view" : ""}`}
+                  onClick={showBoardOnDisplay}
+                >
+                  Board
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "leaderboard" ? " is-active-view" : ""}`}
+                  onClick={showLeaderboardOnDisplay}
+                >
+                  Leaderboard
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "halftime" ? " is-active-view" : ""}`}
+                  onClick={showHalftimeOnDisplay}
+                >
+                  Half Time
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "social" ? " is-active-view" : ""}`}
+                  onClick={showSocialOnDisplay}
+                >
+                  Social Media
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "playerJoin" ? " is-active-view" : ""}`}
+                  onClick={showPlayerJoinOnDisplay}
+                >
+                  Player QR
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "rules" ? " is-active-view" : ""}`}
+                  onClick={showRulesOnDisplay}
+                >
+                  Game Rules
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "finalInstructions" ? " is-active-view" : ""}`}
+                  onClick={showFinalInstructionsOnDisplay}
+                >
+                  Final Rules
+                </button>
+                <button
+                  className={`${firstPlaceTie.isTied ? "primary-button" : "ghost-button"} display-feed-btn${!firstPlaceTie.isTied && state.displayView === "tieBreaker" ? " is-active-view" : ""}`}
+                  onClick={() => openTieBreakerModal()}
+                  title={firstPlaceTie.isTied ? `Tie for 1st Place: ${firstPlaceTie.tiedTeams.map((t) => t.name).join(' vs. ')}` : 'Open Tie-Breaker controls'}
+                >
+                  {firstPlaceTie.isTied ? "⚖️ Tie! Break Now" : "⚖️ Tie-Breaker"}
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "endGame" ? " is-active-view" : ""}`}
+                  onClick={handleEndOfGameClick}
+                >
+                  End of Game
+                </button>
+                <button
+                  className={`ghost-button display-feed-btn${state.displayView === "recap" ? " is-active-view" : ""}`}
+                  onClick={showPostGameRecapOnDisplay}
+                >
+                  Post Game Recap
+                </button>
+                <button
+                  className={`${state.displayView === "endGame" || state.displayView === "recap" ? "primary-button" : "secondary-button"} display-feed-btn display-feed-btn-full`}
+                  onClick={() => setShowPublishLeaderboardModal(true)}
+                >
+                  🌐 Publish Scores to Website Leaderboard
+                </button>
+              </div>
+
+              <div className="display-feed-body">
+                {activeQuestion && (
+                  <RoundController
+                    activeQuestion={activeQuestion}
+                    setRoundStage={setRoundStage}
+                    restartQuestionTimer={restartQuestionTimer}
+                    toggleQuestionTimer={toggleQuestionTimer}
+                    addQuestionTimerSeconds={addQuestionTimerSeconds}
+                    toggleAnswersLocked={toggleAnswersLocked}
+                    playActiveQuestionMedia={playActiveQuestionMedia}
+                    showLeaderboardOnDisplay={showLeaderboardOnDisplay}
+                    showBoardOnDisplay={showBoardOnDisplay}
+                  />
+                )}
+
+                {!state.hasStartedGame ? (
+                  <div className="question-viewer-empty">
+                    <h3>Opening Screen</h3>
+                    <p>The audience display is showing the TNT Trivia lobby.</p>
+                  </div>
+                ) : !activeQuestion ? (
+                  <div className="question-viewer-empty">
+                    <h3>Board is live</h3>
+                    <p>The audience display will show the board until you open a question.</p>
+                  </div>
+                ) : (
+                  <QuestionCard {...activeQuestion} teams={rankedTeams} />
+                )}
+              </div>
             </section>
-            )}  
 
             <section className="panel doubletap-sidebar-panel">
-              <div className="panel-header">
+              <div className="panel-header doubletap-sidebar-header">
                 <div>
                   <p className="section-label">Round {currentCategoryIndex !== null ? currentCategoryIndex + 1 : '—'}</p>
                   <h2>Double Tap</h2>
                 </div>
+                <span className="doubletap-ready-pill">
+                  {rankedTeams.filter((t) => t.doubleTapStatus === 'ready').length} / {rankedTeams.length} Ready
+                </span>
               </div>
               <div className="doubletap-sidebar-list">
                 {rankedTeams.map((team) => (

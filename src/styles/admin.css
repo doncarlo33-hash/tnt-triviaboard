@@ -135,10 +135,9 @@ h2 {
 .admin-workspace-panel,
 .stack {
   min-height: 0;
-}
-
-.stack {
   overflow: hidden;
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 12px;
 }
 
 .panel-header,
@@ -364,10 +363,21 @@ textarea {
 
 .question-viewer-empty {
   border: 1px dashed var(--line);
-  border-radius: 18px;
-  padding: 28px;
+  border-radius: 14px;
+  padding: 16px 14px;
   text-align: center;
   background: rgba(255, 244, 220, 0.05);
+}
+
+.question-viewer-empty h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.question-viewer-empty p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
 }
 
 .round-controller {
@@ -1205,17 +1215,136 @@ textarea {
 
 /* â”€â”€ Double Tap sidebar panel â”€â”€ */
 
-.doubletap-sidebar-panel {
+/* ── Display Feed sidebar panel ── */
+.display-feed-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 16px;
+}
+
+.display-feed-header {
+  align-items: center;
   flex-shrink: 0;
 }
 
-.doubletap-sidebar-list {
-  display: grid;
+.display-feed-header h2 {
+  font-size: 1.2rem;
+  line-height: 1.15;
+}
+
+.display-feed-live-pill {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  margin-top: 10px;
-  max-height: calc(10 * 44px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.4);
+  color: #bbf7d0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.display-feed-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+}
+
+.display-feed-active-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.display-feed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.display-feed-btn {
+  padding: 7px 10px !important;
+  font-size: 0.78rem !important;
+  line-height: 1.2 !important;
+  border-radius: 10px !important;
+  text-align: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.display-feed-btn.is-active-view {
+  background: rgba(255, 190, 86, 0.18) !important;
+  border-color: rgba(255, 190, 86, 0.65) !important;
+  color: #fde68a !important;
+}
+
+.display-feed-btn-full {
+  grid-column: 1 / -1;
+}
+
+.display-feed-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+/* ── Double Tap sidebar panel ── */
+.doubletap-sidebar-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 16px;
+}
+
+.doubletap-sidebar-header {
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.doubletap-sidebar-header h2 {
+  font-size: 1.2rem;
+  line-height: 1.15;
+}
+
+.doubletap-ready-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 190, 86, 0.12);
+  border: 1px solid rgba(255, 190, 86, 0.35);
+  color: #fde68a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.doubletap-sidebar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
 }
 
 .doubletap-sidebar-row {
@@ -1223,16 +1352,17 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
-  border-radius: 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
   background: rgba(255, 244, 220, 0.04);
   border: 1px solid rgba(255, 190, 86, 0.1);
+  flex-shrink: 0;
 }
 
 .doubletap-sidebar-name {
   min-width: 0;
   flex: 1;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
