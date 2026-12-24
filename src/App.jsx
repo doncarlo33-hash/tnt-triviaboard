@@ -1288,8 +1288,11 @@ function HostOrDisplayApp({ isDisplayScreen }) {
           {adminView === "board" ? (
             !state.hasStartedGame ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '24px', textAlign: 'center', backgroundColor: 'var(--panel-bg)', borderRadius: '12px', padding: '40px', flex: '1 1 auto' }}>
-                <div style={{ width: '400px', maxWidth: '100%', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.3)', position: 'relative' }}>
-                   <video src={settings.openingAnimationSrc} autoPlay loop muted playsInline style={{ width: '100%', display: 'block' }} />
+                <div style={{ width: '320px', maxWidth: '100%', borderRadius: '16px', padding: '24px', background: 'radial-gradient(circle, rgba(255, 120, 48, 0.22), rgba(8, 11, 18, 0.92))', border: '1px solid rgba(255, 198, 72, 0.35)', boxShadow: '0 12px 36px rgba(0,0,0,0.45)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+                  <img src={settings.logoSrc} alt="TNT Trivia logo" style={{ width: '160px', height: 'auto', objectFit: 'contain', filter: 'brightness(1.1) drop-shadow(0 0 20px rgba(255, 150, 56, 0.45))' }} />
+                  {settings.nameLogoSrc && (
+                    <img src={settings.nameLogoSrc} alt="TNT Trivia" style={{ width: '210px', maxWidth: '100%', height: 'auto', objectFit: 'contain', filter: 'brightness(1.1)' }} />
+                  )}
                 </div>
                 <h2>Opening Screen is Live</h2>
                 <p className="muted" style={{ maxWidth: '460px' }}>The audience display is showing the intro animation &amp; live lobby overlay. Click Start Game below or in the top menu to reveal the board.</p>

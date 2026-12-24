@@ -1591,18 +1591,91 @@
   object-fit: cover;
 }
 
-.intro-screen.exploding .intro-animation {
+.intro-screen.exploding .intro-stage-bg,
+.intro-screen.exploding .intro-overlay {
+  opacity: 0;
   visibility: hidden;
 }
 
-.intro-vignette {
+.intro-stage-bg {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 1;
+  overflow: hidden;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(5, 7, 11, 0.82) 0%, rgba(5, 7, 11, 0.14) 24%, rgba(5, 7, 11, 0.08) 68%, rgba(5, 7, 11, 0.88) 100%);
+    radial-gradient(ellipse 75% 65% at 50% 48%, rgba(190, 28, 28, 0.28) 0%, rgba(28, 12, 18, 0.72) 48%, #05070b 100%);
   transition: opacity 0.25s ease;
+}
+
+.intro-spotlight {
+  position: absolute;
+  top: -18%;
+  width: 52vw;
+  height: 92vh;
+  filter: blur(42px);
+  opacity: 0.48;
+  transform-origin: top center;
+}
+
+.intro-spotlight-left {
+  left: -8%;
+  background: conic-gradient(from 155deg at 50% 0%, transparent 0deg, rgba(255, 198, 72, 0.42) 18deg, rgba(255, 92, 48, 0.22) 34deg, transparent 52deg);
+  animation: introSpotSweepLeft 9s ease-in-out infinite alternate;
+}
+
+.intro-spotlight-right {
+  right: -8%;
+  background: conic-gradient(from 165deg at 50% 0%, transparent 0deg, rgba(255, 92, 48, 0.26) 16deg, rgba(255, 198, 72, 0.42) 32deg, transparent 52deg);
+  animation: introSpotSweepRight 10.5s ease-in-out infinite alternate;
+}
+
+@keyframes introSpotSweepLeft {
+  0% { transform: rotate(-10deg); opacity: 0.36; }
+  100% { transform: rotate(12deg); opacity: 0.62; }
+}
+
+@keyframes introSpotSweepRight {
+  0% { transform: rotate(10deg); opacity: 0.38; }
+  100% { transform: rotate(-12deg); opacity: 0.64; }
+}
+
+.intro-center-glow {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: min(62vw, 760px);
+  height: min(62vw, 760px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 115, 45, 0.34) 0%, rgba(220, 38, 38, 0.16) 42%, transparent 72%);
+  animation: introAuraPulse 4.5s ease-in-out infinite;
+}
+
+@keyframes introAuraPulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.78; }
+  50% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
+}
+
+.intro-embers {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  background-image:
+    radial-gradient(2px 2px at 18% 72%, rgba(255, 214, 102, 0.9), transparent),
+    radial-gradient(2.5px 2.5px at 34% 28%, rgba(255, 120, 60, 0.85), transparent),
+    radial-gradient(2px 2px at 66% 24%, rgba(255, 224, 130, 0.9), transparent),
+    radial-gradient(3px 3px at 82% 68%, rgba(255, 105, 55, 0.8), transparent),
+    radial-gradient(2px 2px at 48% 82%, rgba(255, 210, 96, 0.85), transparent),
+    radial-gradient(2px 2px at 26% 52%, rgba(255, 150, 70, 0.75), transparent),
+    radial-gradient(2.5px 2.5px at 74% 44%, rgba(255, 220, 120, 0.85), transparent);
+  animation: introEmbersDrift 14s linear infinite;
+}
+
+@keyframes introEmbersDrift {
+  0% { transform: translateY(18px); opacity: 0.32; }
+  50% { opacity: 0.72; }
+  100% { transform: translateY(-28px); opacity: 0.25; }
 }
 
 .intro-overlay {
@@ -1610,16 +1683,12 @@
   inset: 0;
   z-index: 2;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  padding: clamp(18px, 2.6vh, 34px) clamp(22px, 3vw, 44px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(10px, 1.6vh, 20px);
+  padding: clamp(18px, 2.4vh, 32px) clamp(22px, 3vw, 44px);
   pointer-events: none;
+  overflow: hidden;
   transition: opacity 0.25s ease, transform 0.25s ease;
-}
-
-.intro-screen.exploding .intro-vignette,
-.intro-screen.exploding .intro-overlay {
-  opacity: 0;
-  visibility: hidden;
 }
 
 .intro-broadcast-top {
@@ -1722,10 +1791,101 @@
 }
 
 .intro-middle-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  justify-items: center;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+.intro-middle-row.has-qr {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: clamp(20px, 3vw, 48px);
+}
+
+.intro-hero-showcase {
+  position: relative;
   display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: 12px 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.4vh, 18px);
+  max-height: 100%;
+  min-height: 0;
+  padding: 12px 24px;
+}
+
+.intro-hero-ring {
+  position: absolute;
+  width: clamp(220px, 38vh, 420px);
+  height: clamp(220px, 38vh, 420px);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 198, 72, 0.28);
+  box-shadow:
+    0 0 40px rgba(255, 108, 46, 0.28),
+    inset 0 0 40px rgba(255, 198, 72, 0.14);
+  animation: introRingSpin 24s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes introRingSpin {
+  0% { transform: rotate(0deg) scale(0.98); }
+  50% { transform: rotate(180deg) scale(1.04); }
+  100% { transform: rotate(360deg) scale(0.98); }
+}
+
+.intro-hero-aura {
+  position: absolute;
+  width: clamp(240px, 42vh, 460px);
+  height: clamp(240px, 42vh, 460px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 185, 65, 0.28) 0%, rgba(239, 68, 68, 0.22) 45%, transparent 72%);
+  filter: blur(18px);
+  animation: introLogoBreath 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes introLogoBreath {
+  0%, 100% { transform: scale(0.94); opacity: 0.78; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+.intro-hero-logo {
+  position: relative;
+  z-index: 2;
+  max-height: clamp(160px, 35vh, 360px);
+  max-width: min(46vw, 420px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  filter:
+    brightness(1.12)
+    contrast(1.06)
+    drop-shadow(0 0 28px rgba(255, 168, 56, 0.55))
+    drop-shadow(0 18px 34px rgba(0, 0, 0, 0.78));
+  animation: introHeroFloat 4.8s ease-in-out infinite;
+}
+
+@keyframes introHeroFloat {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-10px) scale(1.03); }
+}
+
+.intro-hero-wordmark {
+  position: relative;
+  z-index: 2;
+  max-height: clamp(46px, 10vh, 96px);
+  max-width: min(48vw, 520px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  filter:
+    brightness(1.14)
+    drop-shadow(0 0 20px rgba(255, 92, 52, 0.45))
+    drop-shadow(0 10px 24px rgba(0, 0, 0, 0.85));
 }
 
 .intro-qr-dock {

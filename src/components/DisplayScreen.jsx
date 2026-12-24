@@ -399,21 +399,12 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
             onEnded={finishOpeningMusic}
           />
           <audio ref={openingExplosionAudioRef} src={resolvedOpeningExplosionAudioSrc} />
-          <div className="intro-card">
-            <div className="intro-logo-wrap">
-              <video
-                className="intro-animation"
-                src={resolvedOpeningAnimationSrc}
-                autoPlay
-                loop
-                muted
-                playsInline
-                aria-label="TNT Trivia opening animation"
-              />
-            </div>
+          <div className="intro-stage-bg" aria-hidden="true">
+            <div className="intro-spotlight intro-spotlight-left" />
+            <div className="intro-spotlight intro-spotlight-right" />
+            <div className="intro-center-glow" />
+            <div className="intro-embers" />
           </div>
-
-          <div className="intro-vignette" aria-hidden="true" />
 
           <div className="intro-overlay">
             <header className="intro-broadcast-top">
@@ -438,7 +429,29 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
               </div>
             </header>
 
-            <div className="intro-middle-row">
+            <div className={`intro-middle-row${activeRoomId && !settings.hidePlayerQR ? ' has-qr' : ''}`}>
+              <motion.div
+                className="intro-hero-showcase"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.7, ease: 'easeOut' }}
+              >
+                <div className="intro-hero-ring" aria-hidden="true" />
+                <div className="intro-hero-aura" aria-hidden="true" />
+                <img
+                  className="intro-hero-logo"
+                  src={settings.logoSrc}
+                  alt="TNT Trivia logo"
+                />
+                {settings.nameLogoSrc && (
+                  <img
+                    className="intro-hero-wordmark"
+                    src={settings.nameLogoSrc}
+                    alt="TNT Trivia"
+                  />
+                )}
+              </motion.div>
+
               {activeRoomId && !settings.hidePlayerQR && (
                 <div className="intro-qr-dock">
                   <PlayerJoinQR roomId={activeRoomId} compact />
