@@ -27,8 +27,7 @@ const TEAM_GRADIENTS = [
 ];
 
 export default function PlayerScreen() {
-  const searchParams = new URLSearchParams(window.location.search);
-  const roomId = searchParams.get('room');
+  const roomId = useMemo(() => new URLSearchParams(window.location.search).get('room'), []);
   
   const { remoteState: state, status, sendMessage } = usePlayerConnection(roomId);
   const [teamId, setTeamId] = useState(() => localStorage.getItem('trivia_player_teamId') || '');

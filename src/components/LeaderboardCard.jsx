@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { memo, useState, useEffect, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import AnimatedNumber from './AnimatedNumber.jsx';
 import { LEADERBOARD_TEAMS_PER_COLUMN, BOOSTER_POINTS } from '../config.js';
@@ -6,13 +6,29 @@ import { numberOrZero } from '../utils/helpers.js';
 import { useSettings } from '../settingsStore.js';
 import { useTilt } from '../utils/useTilt.js';
 
-export default function LeaderboardCard({ teams, categories = [], submittedAnswers = {}, allowRoundBreakdown = false, showFinals = true }) {
-  const { settings } = useSettings();
+export default memo(function LeaderboardCard({ teams, categories = [], submittedAnswers = {}, allowRoundBreakdown = false, showFinals = true }) {
+  const showRoundBreakdownSetting = useSettings((s) => s.settings.showRoundBreakdownOnLeaderboard !== false);
   const tilt = useTilt();
-  const showBreakdown = Boolean(allowRoundBreakdown && settings.showRoundBreakdownOnLeaderboard !== false);
-  const { columns: leaderboardColumns, teamsPerColumn } = getLeaderboardColumns(teams);
+  const showBreakdown = Boolean(allowRoundBreakdown && showRoundBreakdownSetting);
+  const { columns: leaderboardColumns, teamsPerColumn } = useMemo(() => getLeaderboardColumns(teams), [teams]);
   const densityClass = leaderboardColumns.length > 4 ? " compact ultra-compact" : leaderboardColumns.length > 2 ? " compact" : "";
-  const submittedTeamIds = new Set(Object.keys(submittedAnswers || {}).filter((k) => Boolean(submittedAnswers[k])));
+  const submittedTeamIds = useMemo(
+    () => new Set(Object.keys(submittedAnswers || {}).filter((k) => Boolean(submittedAnswers[k]))),
+    [submittedAnswers]
+  );
+  const boosterMaps = useMemo(
+    () =>
+      Array.from({ length: 6 }, (_, roundIdx) => {
+        const boosterQ =
+          categories?.[roundIdx]?.questions?.find((q) => q?.kind === 'booster') ||
+          categories?.[roundIdx]?.questions?.[6];
+        const awardedSet = new Set(Array.isArray(boosterQ?.awardedTeamIds) ? boosterQ.awardedTeamIds : []);
+        const awardedPoints =
+          boosterQ?.awardedPoints && typeof boosterQ.awardedPoints === 'object' ? boosterQ.awardedPoints : {};
+        return { awardedSet, awardedPoints };
+      }),
+    [categories]
+  );
   const prevRanksRef = useRef({});
   const [rankDeltas, setRankDeltas] = useState({});
   const rankKey = teams.map((t) => `${t.id}:${t.total}`).join('|');
@@ -54,15 +70,6 @@ export default function LeaderboardCard({ teams, categories = [], submittedAnswe
   if (showBreakdown) {
     const roundCount = 6;
     const hasFinalScores = showFinals && teams.some((t) => numberOrZero(t.f1) !== 0 || numberOrZero(t.f2) !== 0);
-    const boosterMaps = Array.from({ length: roundCount }, (_, roundIdx) => {
-      const boosterQ =
-        categories?.[roundIdx]?.questions?.find((q) => q?.kind === 'booster') ||
-        categories?.[roundIdx]?.questions?.[6];
-      const awardedSet = new Set(Array.isArray(boosterQ?.awardedTeamIds) ? boosterQ.awardedTeamIds : []);
-      const awardedPoints = boosterQ?.awardedPoints && typeof boosterQ.awardedPoints === 'object' ? boosterQ.awardedPoints : {};
-      return { awardedSet, awardedPoints };
-    });
-
     const tableDensity = teams.length > 12 ? ' ultra-dense' : teams.length > 8 ? ' dense' : '';
 
     return (
@@ -249,7 +256,7 @@ export default function LeaderboardCard({ teams, categories = [], submittedAnswe
       </div>
     </section>
   );
-}
+});
 
 export function getLeaderboardColumns(teams, teamsPerColumn = LEADERBOARD_TEAMS_PER_COLUMN) {
   const columnCount = Math.max(1, Math.ceil(teams.length / teamsPerColumn));

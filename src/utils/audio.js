@@ -1,21 +1,29 @@
 import { Howl } from 'howler';
 import { useSettings } from '../settingsStore.js';
-
 import { isIndexedDbMediaRef, getMediaRecord } from './media.js';
-import { MEDIA_REF_PREFIX } from '../config.js';
+import { MEDIA_REF_PREFIX, SCREEN_PARAM } from '../config.js';
 
+function isPlayerView() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get(SCREEN_PARAM) === 'player';
+  } catch {
+    return false;
+  }
+}
 
 class AudioEngine {
   constructor() {
     this.sounds = {};
     this.currentSettings = null;
 
-    // Subscribe to settings changes
+    // Player phones never play host/display sound effects — skip downloading ~9MB of audio assets
+    if (isPlayerView()) return;
+
     useSettings.subscribe((state) => {
       this.syncSounds(state.settings);
     });
 
-    // Initial sync
     this.syncSounds(useSettings.getState().settings);
   }
 
@@ -31,18 +39,19 @@ class AudioEngine {
     this.updateSound('drumroll', settings.sfxDrumrollSrc);
     this.updateSound('streak', settings.sfxStreakSrc);
     this.updateSound('categoryReveal', settings.sfxCategoryRevealSrc);
-    this.updateSound('endGame', settings.endGameMusicSrc, { loop: true });
-    this.updateSound('explosion', settings.openingExplosionAudioSrc);
+    // Large music/explosion tracks are played via <audio> on DisplayScreen; lazy-load only if tested in Audio Setup
+    this.updateSound('endGame', settings.endGameMusicSrc, { loop: true, preload: false });
+    this.updateSound('explosion', settings.openingExplosionAudioSrc, { preload: false });
   }
 
   async updateSound(key, src, options = {}) {
     if (!src) return;
-    
+
     let resolvedSrc = src;
     if (isIndexedDbMediaRef(src)) {
       try {
         const record = await getMediaRecord(src.slice(MEDIA_REF_PREFIX.length));
-        if (record && record.dataUrl) {
+        if (record?.dataUrl) {
           resolvedSrc = record.dataUrl;
         }
       } catch (err) {
@@ -50,28 +59,25 @@ class AudioEngine {
       }
     }
 
-    // If we already have this sound loaded with the same src, skip
     if (this.sounds[key] && this.sounds[key]._src === resolvedSrc) {
       return;
     }
 
-    // Unload old sound if it exists
     if (this.sounds[key]) {
       this.sounds[key].unload();
     }
 
-    // Create new sound
     const sound = new Howl({
       src: [resolvedSrc],
       preload: true,
-      ...options
+      ...options,
     });
     sound._src = resolvedSrc;
     this.sounds[key] = sound;
   }
 
   playLocal(key, volume = 1.0) {
-    if (this.currentSettings && this.currentSettings.muteSoundEffects) return;
+    if (this.currentSettings?.muteSoundEffects) return;
     const sound = this.sounds[key];
     if (sound) {
       sound.volume(volume);
@@ -81,8 +87,7 @@ class AudioEngine {
 
   play(key, volume = 1.0) {
     this.playLocal(key, volume);
-    
-    // Broadcast to remote screens
+
     if (typeof window !== 'undefined' && typeof window.__broadcastAudioEvent === 'function') {
       const msg = JSON.stringify({ type: 'AUDIO_PLAY', key, volume });
       window.__broadcastAudioEvent(msg);
@@ -90,10 +95,7 @@ class AudioEngine {
   }
 
   stop(key) {
-    const sound = this.sounds[key];
-    if (sound) {
-      sound.stop();
-    }
+    this.sounds[key]?.stop();
   }
 }
 

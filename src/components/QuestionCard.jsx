@@ -142,7 +142,7 @@ export function QuestionTimer({ timerKey, timerState = null, clockOffsetMs = 0, 
   );
 }
 
-export function useQuestionTimer(timerKey, timerState = null, clockOffsetMs = 0, playTick = false) {
+function useQuestionTimer(timerKey, timerState = null, clockOffsetMs = 0, playTick = false) {
   const getInitialSeconds = () => {
     if (timerState) {
       return computeRemainingSeconds(timerState, Date.now(), clockOffsetMs);
@@ -219,9 +219,10 @@ export function useQuestionTimer(timerKey, timerState = null, clockOffsetMs = 0,
   return secondsRemaining;
 }
 
-export function DisplayTeamsList({ teams, selectedTeamIds = [], awardPoints = 0, awardMoment = null }) {
+function DisplayTeamsList({ teams, selectedTeamIds = [], awardPoints = 0, awardMoment = null }) {
   const { columns: leaderboardColumns, teamsPerColumn } = getLeaderboardColumns(teams, DISPLAY_AWARD_TEAMS_PER_COLUMN);
   const densityClass = leaderboardColumns.length > 4 ? " compact ultra-compact" : leaderboardColumns.length > 2 ? " compact" : "";
+  const selectedTeamSet = new Set(selectedTeamIds);
   const awardingTeamIds = new Set((awardMoment?.recipients || []).map((recipient) => recipient.teamId));
 
   return (
@@ -241,7 +242,7 @@ export function DisplayTeamsList({ teams, selectedTeamIds = [], awardPoints = 0,
           <div className="leaderboard-column" key={`display-teams-column-${column.columnIndex}`}>
             {column.teams.map((team, teamIndex) => {
               const rank = column.columnIndex * teamsPerColumn + teamIndex + 1;
-              const isSelected = selectedTeamIds.includes(team.id);
+              const isSelected = selectedTeamSet.has(team.id);
               const isAwarding = awardingTeamIds.has(team.id);
               const isArmed = team.doubleTapStatus === "armed";
               const podiumClass = rank === 1 ? " podium-1" : rank === 2 ? " podium-2" : rank === 3 ? " podium-3" : "";

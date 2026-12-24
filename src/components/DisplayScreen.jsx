@@ -34,7 +34,6 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
 
   const resolvedEndGameMusicSrc = useMediaUrl(settings.endGameMusicSrc);
   const resolvedOpeningExplosionAudioSrc = useMediaUrl(settings.openingExplosionAudioSrc);
-  const resolvedOpeningAnimationSrc = useMediaUrl(settings.openingAnimationSrc);
   const resolvedOpeningExplosionVideoSrc = useMediaUrl(settings.openingExplosionVideoSrc);
   
   // Wrap applyThemeToBody to play sound on change
@@ -96,24 +95,26 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
     [state.activeQuestion, state.categories, state.finalRound?.questions]
   );
 
-  const [previousLeaderId, setPreviousLeaderId] = useState(rankedTeams[0]?.id);
+  const previousLeaderIdRef = useRef(rankedTeams[0]?.id ?? null);
   const [overtakeEvent, setOvertakeEvent] = useState(null);
 
   useEffect(() => {
-    const currentLeaderId = rankedTeams[0]?.id;
-    if (currentLeaderId && previousLeaderId && currentLeaderId !== previousLeaderId) {
-      const newLeader = rankedTeams[0];
-      const oldLeader = state.teams.find(t => t.id === previousLeaderId);
+    const currentLeader = rankedTeams[0];
+    const currentLeaderId = currentLeader?.id ?? null;
+    const prevId = previousLeaderIdRef.current;
+
+    if (currentLeaderId && prevId && currentLeaderId !== prevId) {
+      const oldLeader = rankedTeams.find((t) => t.id === prevId);
       // Only trigger if new leader actually has more points (prevent triggering on team deletion/reset)
-      if (newLeader && oldLeader && newLeader.total > oldLeader.total) {
-        setOvertakeEvent({ newLeader, oldLeader, timestamp: Date.now() });
+      if (oldLeader && currentLeader.total > oldLeader.total) {
+        setOvertakeEvent({ newLeader: currentLeader, oldLeader, timestamp: Date.now() });
         audioEngine.playLocal('swoosh', 0.8);
       }
     }
     if (currentLeaderId) {
-      setPreviousLeaderId(currentLeaderId);
+      previousLeaderIdRef.current = currentLeaderId;
     }
-  }, [rankedTeams, previousLeaderId, state.teams]);
+  }, [rankedTeams]);
 
   // Apply theme from game state — syncs reliably via the existing proven state channel
   useEffect(() => {
@@ -128,7 +129,8 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   const endGameMusicRef = useRef(null);
   const hasStartedOpeningExplosionRef = useRef(false);
   const openingExplosionTimerRef = useRef(null);
-  const [isOpeningMusicPlaying, setIsOpeningMusicPlaying] = useState(false);
+  const finishOpeningTimerRef = useRef(null);
+  const isOpeningMusicPlayingRef = useRef(false);
   const [isOpeningExplosionActive, setIsOpeningExplosionActive] = useState(false);
   const displayCategoryIndex = Number.isInteger(state.displayCategoryIndex) ? state.displayCategoryIndex : 0;
   const displayCategory = state.categories[displayCategoryIndex] || state.categories[0];
@@ -159,7 +161,7 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
       pauseEndGameMusic();
       resetOpeningExplosion();
       await audio.play();
-      setIsOpeningMusicPlaying(true);
+      isOpeningMusicPlayingRef.current = true;
       scheduleOpeningExplosion();
     } catch (error) {
       console.error("Opening music failed", error);
@@ -169,13 +171,17 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   function pauseOpeningMusic() {
     openingMusicRef.current?.pause();
     clearOpeningExplosionTimer();
-    setIsOpeningMusicPlaying(false);
+    isOpeningMusicPlayingRef.current = false;
   }
 
   function clearOpeningExplosionTimer() {
     if (openingExplosionTimerRef.current) {
       window.clearTimeout(openingExplosionTimerRef.current);
       openingExplosionTimerRef.current = null;
+    }
+    if (finishOpeningTimerRef.current) {
+      window.clearTimeout(finishOpeningTimerRef.current);
+      finishOpeningTimerRef.current = null;
     }
   }
 
@@ -261,11 +267,11 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   }
 
   function finishOpeningMusic() {
-    if (!isOpeningMusicPlaying) {
+    if (!isOpeningMusicPlayingRef.current) {
       return; // Ignore spurious onEnded events if music wasn't actually playing
     }
 
-    setIsOpeningMusicPlaying(false);
+    isOpeningMusicPlayingRef.current = false;
     clearOpeningExplosionTimer();
     startOpeningExplosionVideo();
     const explosionAudio = openingExplosionAudioRef.current;
@@ -274,7 +280,8 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
       explosionAudio.play().catch((error) => console.error("Explosion audio failed", error));
     }
 
-    window.setTimeout(() => {
+    finishOpeningTimerRef.current = window.setTimeout(() => {
+      finishOpeningTimerRef.current = null;
       setState((current) => {
         const draft = structuredClone(current);
         draft.hasStartedGame = true;
@@ -316,6 +323,7 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
       setTheme: (theme) => applyThemeWithSound(theme),
     };
     return () => {
+      clearOpeningExplosionTimer();
       delete window.__triviaDisplayControls;
     };
   }, []);
@@ -355,9 +363,11 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
   const remainingBoardQuestions = Math.max(0, totalBoardQuestions - answeredBoardQuestions);
   const boardProgressPct = totalBoardQuestions > 0 ? Math.round((answeredBoardQuestions / totalBoardQuestions) * 100) : 0;
 
-  const teamClaims = state.teamClaims || {};
-  const openingTeams = Array.isArray(state.teams) ? state.teams : [];
-  const claimedTeamIds = new Set(Object.values(teamClaims).filter(Boolean));
+  const openingTeams = useMemo(() => (Array.isArray(state.teams) ? state.teams : []), [state.teams]);
+  const claimedTeamIds = useMemo(
+    () => new Set(Object.values(state.teamClaims || {}).filter(Boolean)),
+    [state.teamClaims]
+  );
   const checkedInCount = claimedTeamIds.size;
   const openingVenue = (settings.openingVenue || '').trim();
   const openingPrize = (settings.openingPrize || '').trim();

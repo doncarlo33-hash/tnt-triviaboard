@@ -103,7 +103,6 @@ export function useRemoteHost(state, onMessage, enabled = true) {
     relayAvailable().then((ok) => {
       relayActiveRef.current = ok;
       setRelayReady(ok);
-      if (ok) console.log('[relay] Relay available – using server relay for player sync');
     });
 
     const peer = new Peer(fullId);
@@ -235,6 +234,7 @@ export function useRemoteClient(targetRoomId) {
   const peerRef = useRef(null);
   const connRef = useRef(null);
   const relayActiveRef = useRef(false);
+  const relayIntervalRef = useRef(null);
   const peerConnectedRef = useRef(false);
   const lastSeqRef = useRef(-1);
 
@@ -253,7 +253,6 @@ export function useRemoteClient(targetRoomId) {
       relayActiveRef.current = ok;
 
       if (ok) {
-        console.log('[relay] Relay available – using server relay');
         setStatus('connected');
 
         // Start polling for state
@@ -266,10 +265,7 @@ export function useRemoteClient(targetRoomId) {
         };
 
         poll(); // first poll immediately
-        const intervalId = window.setInterval(poll, RELAY_POLL_MS);
-
-        // Store cleanup for the relay interval
-        relayActiveRef._intervalId = intervalId;
+        relayIntervalRef.current = window.setInterval(poll, RELAY_POLL_MS);
       }
     });
 
@@ -285,12 +281,11 @@ export function useRemoteClient(targetRoomId) {
         if (destroyed) return;
         peerConnectedRef.current = true;
         setStatus('connected');
-        console.log('[peerjs] WebRTC connection established – using PeerJS');
 
         // Stop relay polling since PeerJS is faster
-        if (relayActiveRef._intervalId) {
-          window.clearInterval(relayActiveRef._intervalId);
-          relayActiveRef._intervalId = null;
+        if (relayIntervalRef.current) {
+          window.clearInterval(relayIntervalRef.current);
+          relayIntervalRef.current = null;
         }
       });
 
@@ -323,9 +318,9 @@ export function useRemoteClient(targetRoomId) {
 
     return () => {
       destroyed = true;
-      if (relayActiveRef._intervalId) {
-        window.clearInterval(relayActiveRef._intervalId);
-        relayActiveRef._intervalId = null;
+      if (relayIntervalRef.current) {
+        window.clearInterval(relayIntervalRef.current);
+        relayIntervalRef.current = null;
       }
       peer.destroy();
     };

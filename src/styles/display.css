@@ -1557,42 +1557,6 @@
   background: #05070b;
 }
 
-.intro-card {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 0;
-}
-
-.intro-logo-wrap {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 100vh;
-}
-
-.intro-logo {
-  position: relative;
-  z-index: 1;
-  width: min(96vw, 96vh);
-  max-height: 96vh;
-  object-fit: contain;
-  filter: drop-shadow(0 26px 40px rgba(0, 0, 0, 0.24));
-  animation: floatLogo 4.6s ease-in-out infinite;
-}
-
-.intro-animation {
-  position: relative;
-  z-index: 1;
-  width: 100vw;
-  height: 100vh;
-  object-fit: cover;
-}
-
 .intro-screen.exploding .intro-stage-bg,
 .intro-screen.exploding .intro-overlay {
   opacity: 0;
@@ -2230,48 +2194,6 @@
   }
 }
 
-.intro-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 12px;
-}
-
-.intro-button {
-  appearance: none;
-  border: none;
-  border-radius: 999px;
-  padding: 16px 28px;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #201200;
-  background: linear-gradient(135deg, #ffd36d, #ff9a3c);
-  box-shadow: 0 14px 36px rgba(255, 166, 51, 0.3);
-  cursor: pointer;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
-}
-
-.intro-secondary-button {
-  background: rgba(255, 244, 220, 0.08);
-  border-color: rgba(255, 190, 86, 0.2);
-  color: #fff4dc;
-}
-
-.intro-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 18px 42px rgba(255, 166, 51, 0.38);
-}
-
-@keyframes floatLogo {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-2deg);
-  }
-  50% {
-    transform: translateY(-12px) rotate(1deg);
-  }
-}
-
 @keyframes drift {
   0%,
   100% {
@@ -2292,9 +2214,6 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .intro-card {
-    text-align: center;
-  }
 }
 
 @media (max-width: 760px) {
@@ -2335,10 +2254,6 @@
     min-height: 76px;
   }
 
-  .intro-card,
-  .intro-logo-wrap {
-    min-height: calc(100vh - 24px);
-  }
 }
 
 /* --- 3D Tilt Card Effect --- */

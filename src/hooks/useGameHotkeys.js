@@ -1,25 +1,30 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
-export function useGameHotkeys({
-  modalQuestion,
-  activeQuestion,
-  handleUndo,
-  setShowHotkeyGuide,
-  closeQuestionModal,
-  setRevealAnswer,
-  restartQuestionTimer,
-  toggleQuestionTimer,
-  toggleAnswersLocked,
-  showBoardOnDisplay,
-  showLeaderboardOnDisplay,
-  setRoundStage,
-}) {
+export function useGameHotkeys(handlers) {
+  const handlersRef = useRef(handlers);
+  handlersRef.current = handlers;
+
   useEffect(() => {
     function handleKeyDown(event) {
-      const tag = event.target.tagName;
+      const tag = event.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
         return;
       }
+
+      const {
+        modalQuestion,
+        activeQuestion,
+        handleUndo,
+        setShowHotkeyGuide,
+        closeQuestionModal,
+        setRevealAnswer,
+        restartQuestionTimer,
+        toggleQuestionTimer,
+        toggleAnswersLocked,
+        showBoardOnDisplay,
+        showLeaderboardOnDisplay,
+        setRoundStage,
+      } = handlersRef.current;
 
       if (event.key.toLowerCase() === 'z' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
@@ -82,19 +87,5 @@ export function useGameHotkeys({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    modalQuestion,
-    activeQuestion,
-    handleUndo,
-    setShowHotkeyGuide,
-    closeQuestionModal,
-    setRevealAnswer,
-    restartQuestionTimer,
-    toggleQuestionTimer,
-    toggleAnswersLocked,
-    showBoardOnDisplay,
-    showLeaderboardOnDisplay,
-    setRoundStage,
-  ]);
+  }, []);
 }
-

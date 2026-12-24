@@ -143,7 +143,14 @@ export function useDisplaySync({
       return;
     }
     setState((current) => {
-      let changed = false;
+      const needsUpdate = current.teams.some(
+        (team) =>
+          team.doubleTapStatus === "armed" &&
+          team.doubleTapCategoryIndex !== null &&
+          team.doubleTapCategoryIndex < currentCategoryIndex
+      );
+      if (!needsUpdate) return current;
+
       const draft = structuredClone(current);
       draft.teams.forEach((team) => {
         if (
@@ -152,10 +159,9 @@ export function useDisplaySync({
           team.doubleTapCategoryIndex < currentCategoryIndex
         ) {
           team.doubleTapStatus = "used";
-          changed = true;
         }
       });
-      return changed ? draft : current;
+      return draft;
     });
   }, [isHostScreen, currentCategoryIndex, setState]);
 }
