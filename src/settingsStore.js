@@ -45,6 +45,7 @@ const defaultSettings = {
   aiApiKey: '',
   muteSoundEffects: false,
   hidePlayerQR: false,
+  showRoundBreakdownOnLeaderboard: true,
   hostIpOverride: '',
   questionTimerSeconds: 60,
   autoStartTimer: true,

@@ -593,7 +593,7 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                 transition={{ duration: 0.4 }}
                 className="display-leaderboard-only"
               >
-                <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} />
+                <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} allowRoundBreakdown />
               </motion.main>
             ) : state.displayView === "halftime" ? (
               <motion.main 
@@ -608,7 +608,7 @@ export default function DisplayScreen({ state: localState, setState, hostRoomId 
                 <HalftimeStatsBar teams={rankedTeams} categories={state.categories} />
                 <div className="display-halftime-body" style={{ display: 'flex', flexDirection: 'row', gap: '28px', alignItems: 'stretch', justifyContent: 'center', width: '100%', flex: '1 1 auto', minHeight: 0 }}>
                   <div style={{ flex: '1 1 auto', maxWidth: '1400px', width: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-                    <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} />
+                    <LeaderboardCard teams={rankedTeams} categories={state.categories} submittedAnswers={state.submittedAnswers} allowRoundBreakdown />
                   </div>
                   <div style={{ flex: '0 0 320px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                     <HostTipCard text="Enjoying the trivia? Feel free to tip your host!" />

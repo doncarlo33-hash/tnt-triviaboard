@@ -194,6 +194,15 @@ export default function SettingsPanel({ updateState, allowSelfRegister = false }
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
               <input 
                 type="checkbox" 
+                checked={settings.showRoundBreakdownOnLeaderboard !== false} 
+                onChange={e => updateSettings({ showRoundBreakdownOnLeaderboard: e.target.checked })} 
+              />
+              Show Round-by-Round Scores &amp; Green +50 Bonus Cells on Audience Leaderboard
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+              <input 
+                type="checkbox" 
                 checked={settings.autoStartTimer !== false} 
                 onChange={e => updateSettings({ autoStartTimer: e.target.checked })} 
               />

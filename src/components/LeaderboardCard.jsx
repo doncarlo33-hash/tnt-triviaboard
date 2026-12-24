@@ -1,11 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import AnimatedNumber from './AnimatedNumber.jsx';
-import { LEADERBOARD_TEAMS_PER_COLUMN } from '../config.js';
+import { LEADERBOARD_TEAMS_PER_COLUMN, BOOSTER_POINTS } from '../config.js';
+import { numberOrZero } from '../utils/helpers.js';
+import { useSettings } from '../settingsStore.js';
 import { useTilt } from '../utils/useTilt.js';
 
-export default function LeaderboardCard({ teams, submittedAnswers = {} }) {
+export default function LeaderboardCard({ teams, categories = [], submittedAnswers = {}, allowRoundBreakdown = false }) {
+  const { settings } = useSettings();
   const tilt = useTilt();
+  const showBreakdown = Boolean(allowRoundBreakdown && settings.showRoundBreakdownOnLeaderboard !== false);
   const { columns: leaderboardColumns, teamsPerColumn } = getLeaderboardColumns(teams);
   const densityClass = leaderboardColumns.length > 4 ? " compact ultra-compact" : leaderboardColumns.length > 2 ? " compact" : "";
   const submittedTeamIds = new Set(Object.keys(submittedAnswers || {}).filter((k) => Boolean(submittedAnswers[k])));
@@ -46,6 +50,125 @@ export default function LeaderboardCard({ teams, submittedAnswers = {} }) {
       if (timeoutId) window.clearTimeout(timeoutId);
     };
   }, [rankKey]);
+
+  if (showBreakdown) {
+    const roundCount = 6;
+    const hasFinalScores = teams.some((t) => numberOrZero(t.f1) !== 0 || numberOrZero(t.f2) !== 0);
+    const boosterMaps = Array.from({ length: roundCount }, (_, roundIdx) => {
+      const boosterQ =
+        categories?.[roundIdx]?.questions?.find((q) => q?.kind === 'booster') ||
+        categories?.[roundIdx]?.questions?.[6];
+      const awardedSet = new Set(Array.isArray(boosterQ?.awardedTeamIds) ? boosterQ.awardedTeamIds : []);
+      const awardedPoints = boosterQ?.awardedPoints && typeof boosterQ.awardedPoints === 'object' ? boosterQ.awardedPoints : {};
+      return { awardedSet, awardedPoints };
+    });
+
+    const tableDensity = teams.length > 12 ? ' ultra-dense' : teams.length > 8 ? ' dense' : '';
+
+    return (
+      <section
+        className={`leaderboard-card leaderboard-breakdown-card tilt-card${tableDensity}`}
+        ref={tilt.ref}
+        onMouseMove={tilt.onMouseMove}
+        onMouseLeave={tilt.onMouseLeave}
+      >
+        <div className="leaderboard-head leaderboard-breakdown-head">
+          <div>
+            <p className="section-label">Standings</p>
+            <h2>Leaderboard</h2>
+          </div>
+          <div className="leaderboard-bonus-legend">
+            <span className="leaderboard-bonus-swatch" aria-hidden="true" />
+            <span>+{BOOSTER_POINTS} Bonus Won</span>
+          </div>
+        </div>
+
+        <div className={`leaderboard-breakdown-table${hasFinalScores ? ' has-finals' : ''}`}>
+          <div className="leaderboard-breakdown-header-row">
+            <span className="lb-col-rank">#</span>
+            <span className="lb-col-team">Team</span>
+            {Array.from({ length: roundCount }, (_, idx) => (
+              <span key={`r-head-${idx}`} className="lb-col-round">R{idx + 1}</span>
+            ))}
+            {hasFinalScores && (
+              <>
+                <span className="lb-col-round lb-col-final">F1</span>
+                <span className="lb-col-round lb-col-final">F2</span>
+              </>
+            )}
+            <span className="lb-col-total">Total</span>
+          </div>
+
+          <div className="leaderboard-breakdown-rows">
+            {teams.map((team, idx) => {
+              const rank = idx + 1;
+              const isArmed = team.doubleTapStatus === 'armed';
+              const isUsed = team.doubleTapStatus === 'used';
+              const hasSubmitted = submittedTeamIds.has(team.id);
+              const podiumClass = rank === 1 ? ' podium-1' : rank === 2 ? ' podium-2' : rank === 3 ? ' podium-3' : '';
+              const delta = rankDeltas[team.id] || 0;
+
+              return (
+                <motion.div
+                  layout
+                  initial={{ opacity: 0, x: -15 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+                  className={`leaderboard-breakdown-row${podiumClass}${isArmed ? ' row-energized' : ''}`}
+                  key={team.id}
+                >
+                  <span className={`leaderboard-rank${podiumClass}`}>{rank}</span>
+                  <span className={`leaderboard-name lb-team-cell${isArmed ? ' energized' : ''}`}>
+                    {delta !== 0 && (
+                      <span className={`rank-delta ${delta > 0 ? 'up' : 'down'}`}>
+                        {delta > 0 ? `▲${delta}` : `▼${Math.abs(delta)}`}
+                      </span>
+                    )}
+                    <span className="leaderboard-name-text">{team.name}</span>
+                    {isArmed && <span className="double-tap-live-badge" title="Double Tap Active">⚡ 2X</span>}
+                    {isUsed && <span className="double-tap-used-pill" title="Double Tap Used">2X ✓</span>}
+                    {hasSubmitted && <span className="submitted-live-badge" title="Answer Locked In">✓</span>}
+                  </span>
+
+                  {Array.from({ length: roundCount }, (_, roundIdx) => {
+                    const { awardedSet, awardedPoints } = boosterMaps[roundIdx];
+                    const hasBooster = awardedSet.has(team.id);
+                    const boosterPts = hasBooster ? (numberOrZero(awardedPoints[team.id]) || BOOSTER_POINTS) : 0;
+                    const roundTotal = numberOrZero(team.rounds?.[roundIdx]) + boosterPts;
+                    return (
+                      <span
+                        key={`${team.id}-r${roundIdx}`}
+                        className={`lb-round-cell${hasBooster ? ' is-bonus-won' : ''}${roundTotal === 0 ? ' is-zero' : ''}`}
+                        title={hasBooster ? `Round ${roundIdx + 1}: ${roundTotal} pts (includes +${boosterPts} bonus)` : `Round ${roundIdx + 1}: ${roundTotal} pts`}
+                      >
+                        <span className="lb-round-val">{roundTotal}</span>
+                        {hasBooster && <span className="lb-bonus-tag">+{boosterPts}</span>}
+                      </span>
+                    );
+                  })}
+
+                  {hasFinalScores && (
+                    <>
+                      <span className={`lb-round-cell lb-final-cell${numberOrZero(team.f1) > 0 ? ' is-pos' : numberOrZero(team.f1) < 0 ? ' is-neg' : ' is-zero'}`}>
+                        {numberOrZero(team.f1) > 0 ? `+${numberOrZero(team.f1)}` : numberOrZero(team.f1)}
+                      </span>
+                      <span className={`lb-round-cell lb-final-cell${numberOrZero(team.f2) > 0 ? ' is-pos' : numberOrZero(team.f2) < 0 ? ' is-neg' : ' is-zero'}`}>
+                        {numberOrZero(team.f2) > 0 ? `+${numberOrZero(team.f2)}` : numberOrZero(team.f2)}
+                      </span>
+                    </>
+                  )}
+
+                  <span className="leaderboard-score lb-total-cell">
+                    <AnimatedNumber value={team.total} />
+                  </span>
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
