@@ -1551,6 +1551,7 @@
   width: 100%;
   height: 100%;
   min-height: 100vh;
+  max-height: 100dvh;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -1647,14 +1648,23 @@
 .intro-overlay {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   z-index: 2;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: clamp(10px, 1.6vh, 20px);
-  padding: clamp(18px, 2.4vh, 32px) clamp(22px, 3vw, 44px);
+  gap: clamp(10px, 1.5vh, 18px);
+  padding: clamp(16px, 2.2vh, 28px) clamp(22px, 3vw, 44px);
   pointer-events: none;
   overflow: hidden;
   transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.intro-overlay > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .intro-broadcast-top {
@@ -1930,8 +1940,13 @@
 .intro-teams-bar {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 20px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 12px 18px;
   border-radius: 16px;
   background: rgba(9, 13, 22, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.14);
