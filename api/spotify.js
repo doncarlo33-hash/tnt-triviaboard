@@ -214,8 +214,14 @@ export default async function handler(req, res) {
   try {
     if (action === 'volume') {
       const clamped = Math.max(0, Math.min(100, Math.round(Number(volume) || 0)));
-      const q = deviceId
-        ? `?volume_percent=${clamped}&device_id=${encodeURIComponent(deviceId)}`
+      let targetDeviceId = deviceId || '';
+      if (!targetDeviceId) {
+        const devRes = await spotifyFetch(accessToken, '/me/player/devices');
+        const list = devRes.ok && Array.isArray(devRes.data?.devices) ? devRes.data.devices : [];
+        targetDeviceId = list.find((d) => d.is_active)?.id || '';
+      }
+      const q = targetDeviceId
+        ? `?volume_percent=${clamped}&device_id=${encodeURIComponent(targetDeviceId)}`
         : `?volume_percent=${clamped}`;
       const r = await spotifyFetch(accessToken, `/me/player/volume${q}`, { method: 'PUT' });
       if (!r.ok) {

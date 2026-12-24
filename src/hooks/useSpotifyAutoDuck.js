@@ -75,7 +75,9 @@ export function useSpotifyAutoDuck({ enabled, activeQuestion, settings }) {
     if (lastQuestionIdRef.current === questionId) return;
     lastQuestionIdRef.current = questionId;
 
-    const hasAudioOrVideo = Boolean(question.audioUrl || question.videoUrl);
+    const hasAudioOrVideo = Boolean(
+      String(question.audioUrl || '').trim() || String(question.videoUrl || '').trim()
+    );
 
     if (hasAudioOrVideo && autoPauseOnMedia) {
       modeRef.current = 'paused';
