@@ -1289,9 +1289,9 @@ function HostOrDisplayApp({ isDisplayScreen }) {
             !state.hasStartedGame ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '24px', textAlign: 'center', backgroundColor: 'var(--panel-bg)', borderRadius: '12px', padding: '40px', flex: '1 1 auto' }}>
                 <div style={{ width: '320px', maxWidth: '100%', borderRadius: '16px', padding: '24px', background: 'radial-gradient(circle, rgba(255, 120, 48, 0.22), rgba(8, 11, 18, 0.92))', border: '1px solid rgba(255, 198, 72, 0.35)', boxShadow: '0 12px 36px rgba(0,0,0,0.45)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                  <img src={settings.logoSrc} alt="TNT Trivia logo" style={{ width: '160px', height: 'auto', objectFit: 'contain', filter: 'brightness(1.1) drop-shadow(0 0 20px rgba(255, 150, 56, 0.45))' }} />
+                  <img src={settings.logoSrc} alt="TNT Trivia logo" style={{ width: '190px', height: 'auto', objectFit: 'contain', filter: 'brightness(1.12) drop-shadow(0 0 22px rgba(255, 150, 56, 0.5))' }} />
                   {settings.nameLogoSrc && (
-                    <img src={settings.nameLogoSrc} alt="TNT Trivia" style={{ width: '210px', maxWidth: '100%', height: 'auto', objectFit: 'contain', filter: 'brightness(1.1)' }} />
+                    <img src={settings.nameLogoSrc} alt="TNT Trivia" style={{ width: '240px', maxWidth: '100%', height: 'auto', objectFit: 'contain', filter: 'brightness(0) invert(1) drop-shadow(0 0 12px rgba(255,255,255,0.4))' }} />
                   )}
                 </div>
                 <h2>Opening Screen is Live</h2>
